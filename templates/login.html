@@ -1,23 +1,162 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
-    <title>Login</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Feesoft Login</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary: #263fa5;
+            --secondary: #4776d5;
+            --bg: #101c45;
+            --card: #ffffff;
+            --text: #172554;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, var(--bg), #263fa5, #4776c7);
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 380px;
+            padding: 35px 28px;
+            background: var(--card);
+            border-radius: 18px;
+            box-shadow: 0 15px 45px #00000035;
+        }
+
+        .login-icon {
+            width: 65px;
+            height: 65px;
+            margin: 0 auto 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #edf1ff;
+            border-radius: 50%;
+            font-size: 28px;
+        }
+
+        .login-title {
+            text-align: center;
+            font-size: 25px;
+            font-weight: 700;
+            color: var(--text);
+            margin-bottom: 5px;
+        }
+
+        .login-subtitle {
+            text-align: center;
+            color: #78839a;
+            font-size: 13px;
+            margin-bottom: 25px;
+        }
+
+        .login-card label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #34415a;
+            margin-bottom: 6px;
+        }
+
+        .login-card .form-control {
+            height: 45px;
+            border-radius: 8px;
+            border: 1px solid #dce2ed;
+            font-size: 14px;
+        }
+
+        .login-card .form-control:focus {
+            border-color: var(--secondary);
+            box-shadow: 0 0 0 3px #4566d520;
+        }
+
+        .login-btn {
+            width: 100%;
+            height: 46px;
+            border: none;
+            border-radius: 8px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            color: white;
+            font-weight: 700;
+            letter-spacing: 1px;
+            cursor: pointer;
+            transition: .3s;
+        }
+
+        .login-btn:hover {
+            background: #172f89;
+            transform: translateY(-2px);
+        }
+
+        .login-footer {
+            text-align: center;
+            margin-top: 22px;
+            color: #929bad;
+            font-size: 10px;
+            letter-spacing: 1px;
+        }
+
+        @media(max-width: 480px) {
+            .login-card {
+                padding: 28px 20px;
+            }
+        }
+    </style>
 </head>
 
-<body class="d-flex justify-content-center align-items-center vh-100" style="background-color:#0000ff60;">
-    <div class="card shadow p-4" style="width:350px;">
-        <h3 class="text-center mb-3 text-white">🔑 Login</h3>
+<body>
+
+    <div class="login-card">
+
+        <div class="login-icon">🔑</div>
+
+        <h3 class="login-title" style="font-size:20px;">School Management System</h3>
+        <p class="login-subtitle">Sign in to your account</p>
+
         <form method="POST">
-            <input type="text" name="username" class="form-control mb-2" placeholder="Username" required>
-            <input type="password" name="password" class="form-control mb-2" placeholder="Password" required>
-            <button type="submit" class="btn btn-success w-100">Login</button>
+
+            <div class="mb-3">
+                <label>Username</label>
+                <input type="text" name="username" class="form-control" placeholder="Enter username" required>
+            </div>
+
+            <div class="mb-3">
+                <label>Password</label>
+                <input type="password" name="password" class="form-control" placeholder="Enter password" required>
+            </div>
+
+            <button type="submit" class="login-btn">LOGIN</button>
+
         </form>
+
         {% if error %}
-        <div class="alert alert-danger mt-3 text-center">{{ error }}</div>
+        <div class="alert alert-danger mt-3 text-center">
+            {{ error }}
+        </div>
         {% endif %}
+
+        <div class="login-footer">
+            POWERED BY DAKSH D SOFTWARE
+        </div>
+
     </div>
+
 </body>
 
 </html>

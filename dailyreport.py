@@ -1,3 +1,4 @@
+
 from flask import Blueprint, request, render_template_string
 from db import tran_collection, get_school
 from datetime import datetime, timedelta
@@ -36,6 +37,7 @@ tr:nth-child(even){background:#fafafa}
 .total{font-weight:bold;background:#d8f5d8!important}
 .cancel{background:#ffd6d6!important;color:#900;font-weight:bold}
 .paid{font-weight:bold;color:#087a35}
+.status{font-weight:bold}
 </style>
 """
 
@@ -58,6 +60,23 @@ def fmt(v):
     return str(int(v)) if v == int(v) else f"{v:.2f}"
 
 
+def is_cancelled(r):
+    statuses = ("CANCEL", "CANCELLED", "CANCELED", "VOID", "VOIDED")
+
+    for key in ("status", "transaction_status", "receipt_status",
+                "payment_status", "cancel_status"):
+        if str(r.get(key, "")).strip().upper() in statuses:
+            return True
+
+    for key in ("is_cancelled", "cancelled", "is_cancel",
+                "is_void", "voided"):
+        v = r.get(key)
+        if v is True or str(v).strip().lower() in ("true", "yes", "1"):
+            return True
+
+    return False
+
+
 def header():
     s = get_school() or {}
     return f"""
@@ -69,9 +88,30 @@ def header():
     """
 
 
+def get_months(r):
+    months = r.get("months")
+    if isinstance(months, (list, tuple, set)):
+        values = months
+    elif months:
+        values = [months]
+    else:
+        values = []
+
+    if not values:
+        for key in ("selected_months", "selected_month", "month"):
+            value = r.get(key)
+            if isinstance(value, (list, tuple, set)):
+                values = value
+            elif value:
+                values = [value]
+            if values:
+                break
+
+    return ", ".join(str(m).strip()[:3].title() for m in values if m)
+
+
 def head_value(r, key):
     ht = r.get("head_totals") or {}
-
     if key in ht:
         return num(ht[key])
 
@@ -90,66 +130,50 @@ def head_value(r, key):
     for k in aliases.get(key, []):
         if k in r:
             return num(r[k])
-
     return 0
 
 
 def get_late_fee_paid(r):
-    """Use the recorded late-fine collection amount."""
     for key in ("late_fee_paid", "late_paid", "fine_paid",
                 "late_fee_amount_paid"):
         if key in r:
             return num(r[key])
-
-    # Existing transactions use late_fee for the collected fine.
     return num(r.get("late_fee", 0))
 
 
 @dailyreport_bp.route("/", methods=["GET", "POST"])
 def daily_report():
-
     hd = header()
 
     if request.method == "POST":
-
         date = request.form.get("report_date")
         typ = request.form.get("report_type", "combined")
 
         try:
             d = datetime.strptime(date, "%Y-%m-%d")
-
-            q = {
-                "date": {
-                    "$gte": d,
-                    "$lt": d + timedelta(days=1)
-                }
-            }
+            q = {"date": {"$gte": d, "$lt": d + timedelta(days=1)}}
 
             if typ == "cash":
                 q["payment_mode"] = "Cash"
             elif typ == "online":
                 q["payment_mode"] = "Online"
 
+            # Show ALL receipts including cancelled
             records = list(tran_collection.find(q).sort("date", 1))
 
         except Exception as e:
             return render_template_string(
-                LAYOUT, css=CSS,
-                content=hd + f"<h2>Error: {e}</h2>"
+                LAYOUT, css=CSS, content=hd + f"<h2>Error: {e}</h2>"
             )
 
         if not records:
             return render_template_string(
                 LAYOUT, css=CSS,
-                content=hd +
-                f"<h2>No {typ.title()} transactions found for {date}</h2>"
+                content=hd + f"<h2>No transactions found for {date}</h2>"
             )
 
         totals = {k: 0 for k in HEADS}
-        fee_total = 0
-        late_total = 0
-        paid_total = 0
-        balance_total = 0
+        fee_total = late_total = paid_total = balance_total = 0
 
         title = {
             "cash": "Cash",
@@ -173,14 +197,13 @@ def daily_report():
         <th>Paid</th>
         <th>Balance</th>
         <th>Mode</th>
+        <th>Status</th>
         </tr>
         """
 
         for r in records:
-
-            cancelled = str(r.get("status", "")).upper() == "CANCEL"
+            cancelled = is_cancelled(r)
             cls = "cancel" if cancelled else ""
-
             row_fee = 0
 
             html += f"<tr class='{cls}'>"
@@ -191,7 +214,7 @@ def daily_report():
             <td>{r.get('student_name', '')}</td>
             <td>{r.get('class', '')}</td>
             <td>{r.get('section', r.get('sec', ''))}</td>
-            <td>{r.get('month') or r.get('months') or r.get('selected_month') or r.get('selected_months') or ''}</td>
+            <td>{get_months(r)}</td>
             """
 
             for key in HEADS:
@@ -203,14 +226,12 @@ def daily_report():
                     totals[key] += v
 
             late = get_late_fee_paid(r)
-
             fee_paid = num(r.get("paid_amount", 0))
+
             if "paid_amount" not in r:
                 fee_paid = num(r.get("amount_paid", r.get("paid", 0)))
 
-            # Fee payment + collected late fine
             paid = fee_paid + late
-
             fee = num(r.get("month_total", row_fee))
             balance = num(r.get("balance_amount", r.get("balance", 0)))
 
@@ -220,9 +241,11 @@ def daily_report():
             <td class="paid">{fmt(paid)}</td>
             <td>{fmt(balance)}</td>
             <td>{r.get('payment_mode', '')}</td>
+            <td class="status">{'CANCELLED' if cancelled else 'ACTIVE'}</td>
             </tr>
             """
 
+            # Only active transactions contribute to totals
             if not cancelled:
                 fee_total += fee
                 late_total += late
@@ -237,6 +260,7 @@ def daily_report():
             <td>{fmt(late_total)}</td>
             <td>{fmt(paid_total)}</td>
             <td>{fmt(balance_total)}</td>
+            <td>-</td>
             <td>-</td>
         </tr>
         </table>

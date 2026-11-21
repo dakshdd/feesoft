@@ -1,0 +1,533 @@
+{% from 'components/stat_card.html' import stat_card %}
+
+<style>
+    .dashboard-container {
+        padding: 15px
+    }
+
+    .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 14px
+    }
+
+    .collection-card {
+        padding: 16px;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 3px 12px #00000012
+    }
+
+    .collection-card .stat-icon {
+        font-size: 22px
+    }
+
+    .collection-card b {
+        display: block;
+        font-size: 12px;
+        margin: 8px 0;
+        color: #555
+    }
+
+    .collection-card strong {
+        font-size: 25px;
+        color: #111
+    }
+
+    .collection-details {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 10px;
+        font-size: 12px;
+        color: #555
+    }
+
+    .graph {
+        background: #fff;
+        padding: 18px;
+        border-radius: 12px;
+        margin-top: 20px;
+        box-shadow: 0 3px 12px #00000010
+    }
+
+    .graph h2 {
+        font-size: 18px;
+        margin: 0 0 15px
+    }
+
+    .fee-filter {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 15px 0
+    }
+
+    .fee-filter label {
+        font-size: 12px;
+        font-weight: 700;
+        color: #555;
+        display: block;
+        margin-bottom: 5px
+    }
+
+    .fee-filter select {
+        min-width: 145px;
+        padding: 9px;
+        border: 1px solid #ddd;
+        border-radius: 7px;
+        background: #fff
+    }
+
+    .fee-summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 10px;
+        margin: 15px 0
+    }
+
+    .fee-summary div {
+        padding: 12px;
+        border-radius: 9px;
+        background: #f6f8fb
+    }
+
+    .fee-summary small {
+        display: block;
+        color: #666;
+        font-size: 11px
+    }
+
+    .fee-summary strong {
+        display: block;
+        font-size: 18px;
+        margin-top: 5px
+    }
+
+    .fee-month {
+        margin: 17px 0
+    }
+
+    .fee-month-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 13px;
+        margin-bottom: 7px
+    }
+
+    .fee-track {
+        height: 13px;
+        background: #e9edf3;
+        border-radius: 20px;
+        overflow: hidden
+    }
+
+    .fee-total {
+        height: 100%;
+        background: #cbd5e1;
+        border-radius: 20px;
+        position: relative
+    }
+
+    .fee-paid {
+        height: 100%;
+        background: #16a085;
+        border-radius: 20px
+    }
+
+    .fee-legend {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: #666;
+        margin: 12px 0
+    }
+
+    .fee-legend span:before {
+        content: "";
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        margin-right: 5px;
+        background: #cbd5e1
+    }
+
+    .fee-legend .paid-key:before {
+        background: #16a085
+    }
+
+    .fee-empty {
+        padding: 20px;
+        text-align: center;
+        color: #777
+    }
+
+    .bars {
+        display: flex;
+        align-items: end;
+        gap: 25px;
+        height: 170px;
+        justify-content: center
+    }
+
+    .bars>div {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        height: 100%;
+        justify-content: end
+    }
+
+    .bars i {
+        width: 35px;
+        min-height: 3px;
+        border-radius: 6px 6px 0 0
+    }
+
+    .bars .male {
+        background: #3498db
+    }
+
+    .bars .female {
+        background: #e84393
+    }
+
+    @media(max-width:600px) {
+        .dashboard-container {
+            padding: 8px
+        }
+
+        .fee-filter select {
+            width: 100%
+        }
+
+        .fee-filter>div {
+            flex: 1;
+            min-width: 120px
+        }
+
+        .fee-month-head {
+            font-size: 11px
+        }
+    }
+</style>
+
+<div class="dashboard-container">
+
+    <!-- DASHBOARD STATISTICS -->
+    <div class="stats">
+        {{ stat_card('👨‍🎓','TOTAL STUDENTS',total_students,100) }}
+        {{ stat_card('👦','MALE STUDENTS',male_count,male_percent,'#3498db') }}
+        {{ stat_card('👧','FEMALE STUDENTS',female_count,female_percent,'#e84393') }}
+        {{ stat_card('🆕','NEW ADMISSIONS',new_admissions,new_admissions_percent,'#16a085') }}
+        {{ stat_card('👨‍💼','TOTAL EMPLOYEES',total_employees,'','#8e44ad') }}
+
+        <div class="stat-card collection-card">
+            <div class="stat-icon">💰</div>
+            <b>TODAY'S TOTAL COLLECTION</b>
+            <strong>₹{{ '{:,.0f}'.format(today_fee_collection|default(0)|float) }}</strong>
+            <div class="collection-details">
+                <span>💵 Cash: ₹{{ '{:,.0f}'.format(today_cash_collection|default(0)|float) }}</span>
+                <span>💳 Online: ₹{{ '{:,.0f}'.format(today_online_collection|default(0)|float) }}</span>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- CLASS SECTION MONTHLY FEE GRAPH -->
+    <div class="graph fee-graph-container">
+        <h2>📊 Class & Section Wise Monthly Fee Collection</h2>
+
+        <form method="GET" action="{{ url_for('home') }}" class="fee-filter">
+            <div>
+                <label>SELECT CLASS</label>
+                <select name="fee_class" onchange="this.form.submit()">
+                    {% for c in fee_classes %}
+                    <option value="{{ c }}" {% if c==selected_fee_class %}selected{% endif %}>{{ c }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label>SELECT SECTION</label>
+                <select name="fee_section" onchange="this.form.submit()">
+                    {% for s in fee_sections %}
+                    <option value="{{ s }}" {% if s==selected_fee_section %}selected{% endif %}>
+                        {{ s if s else 'No Section' }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </form>
+
+        {% if fee_graph %}
+        {% set ns = namespace(total=0, paid=0, pending=0, maxval=1) %}
+
+        {% for item in fee_graph %}
+        {% set ns.total = ns.total + item.total %}
+        {% set ns.paid = ns.paid + item.paid %}
+        {% set ns.pending = ns.pending + item.pending %}
+        {% if item.total > ns.maxval %}
+        {% set ns.maxval = item.total %}
+        {% endif %}
+        {% endfor %}
+
+        <div class="fee-summary">
+            <div>
+                <small>TOTAL FEE</small>
+                <strong>₹{{ '{:,.0f}'.format(ns.total) }}</strong>
+            </div>
+            <div>
+                <small>RECEIVED FEE</small>
+                <strong style="color:#16a085">₹{{ '{:,.0f}'.format(ns.paid) }}</strong>
+            </div>
+            <div>
+                <small>PENDING FEE</small>
+                <strong style="color:#e67e22">₹{{ '{:,.0f}'.format(ns.pending) }}</strong>
+            </div>
+            <div>
+                <small>COLLECTION %</small>
+                <strong>{{ ((ns.paid / ns.total * 100)|round(1)) if ns.total else 0 }}%</strong>
+            </div>
+        </div>
+
+        <div class="fee-legend">
+            <span>Total Fee</span>
+            <span class="paid-key">Received Fee</span>
+        </div>
+
+        <!-- TWO ROW MONTHLY GRAPH -->
+        <div class="fee-month-grid">
+            {% for item in fee_graph %}
+            <div class="fee-month">
+                <div class="fee-month-head">
+                    <b>{{ item.month }}</b>
+                    <span>
+                        Total ₹{{ '{:,.0f}'.format(item.total) }}<br>
+                        <span style="color:#16a085">
+                            Received ₹{{ '{:,.0f}'.format(item.paid) }}
+                        </span><br>
+                        <span style="color:#e67e22">
+                            Pending ₹{{ '{:,.0f}'.format(item.pending) }}
+                        </span>
+                    </span>
+                </div>
+
+                <div class="fee-track">
+                    <div class="fee-total" style="width:{{ (item.total / ns.maxval * 100) if ns.maxval else 0 }}%">
+                        <div class="fee-paid" style="width:{{ (item.paid / item.total * 100) if item.total else 0 }}%">
+                        </div>
+                    </div>
+                </div>
+
+                <small class="fee-percent">
+                    {{ ((item.paid / item.total * 100)|round(1)) if item.total else 0 }}% Collected
+                </small>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% else %}
+        <div class="fee-empty">No class/section fee data available.</div>
+        {% endif %}
+    </div>
+
+    <style>
+        .fee-month-grid {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 18px 14px;
+            margin-top: 18px;
+        }
+
+        .fee-month {
+            min-width: 0;
+            padding: 13px;
+            background: #f8fafc;
+            border: 1px solid #e5eaf0;
+            border-radius: 10px;
+        }
+
+        .fee-month-head {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            margin-bottom: 12px;
+        }
+
+        .fee-month-head b {
+            font-size: 15px;
+            color: #263445;
+        }
+
+        .fee-month-head span {
+            font-size: 11px;
+            line-height: 1.7;
+            color: #526174;
+        }
+
+        .fee-track {
+            width: 100%;
+            height: 13px;
+            background: #e3e8ef;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        .fee-total {
+            height: 100%;
+            background: #aebdce;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        .fee-paid {
+            height: 100%;
+            background: #16a085;
+            border-radius: 20px;
+        }
+
+        .fee-percent {
+            display: block;
+            margin-top: 8px;
+            font-size: 10px;
+            font-weight: 600;
+            color: #16a085;
+        }
+
+        @media(max-width: 1100px) {
+            .fee-month-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media(max-width: 600px) {
+            .fee-month-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+        }
+
+        /* FULL WIDTH FEE COLLECTION GRAPH */
+        .fee-graph-container {
+            background: #92a4b8;
+            width: 75%;
+            max-width: 100%;
+            box-sizing: border-box;
+            padding: 22px;
+        }
+
+        /* MONTHLY FEE CARDS */
+        .fee-month-grid {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 16px;
+            margin-top: 20px;
+            width: 100%;
+        }
+
+        .fee-month {
+            min-width: 0;
+            padding: 15px;
+            background: #f8fafc;
+            border: 1px solid #e5eaf0;
+            border-radius: 10px;
+            box-sizing: border-box;
+        }
+
+        .fee-month-head {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            margin-bottom: 12px;
+        }
+
+        .fee-month-head b {
+            font-size: 15px;
+            color: #263445;
+        }
+
+        .fee-month-head span {
+            font-size: 12px;
+            line-height: 1.8;
+            color: #526174;
+        }
+
+        .fee-track {
+            width: 100%;
+            height: 14px;
+            background: #e3e8ef;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        .fee-total {
+            height: 100%;
+            background: #aebdce;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        .fee-paid {
+            height: 100%;
+            background: #16a085;
+            border-radius: 20px;
+        }
+
+        .fee-percent {
+            display: block;
+            margin-top: 9px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #16a085;
+        }
+
+        /* RESPONSIVE */
+        @media(max-width: 1100px) {
+            .fee-month-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media(max-width: 600px) {
+            .fee-graph-container {
+                padding: 12px;
+            }
+
+            .fee-month-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .fee-month {
+                padding: 10px;
+            }
+        }
+    </style>
+
+
+    <!-- STUDENT GENDER GRAPH -->
+    <div class="graph">
+        <h2>👥 Student Gender Distribution</h2>
+        <div class="bars">
+            <div>
+                <span>{{ male_count }}</span>
+                <i class="male" style="height:{{ male_percent }}%"></i>
+                <b>👦 Male</b>
+            </div>
+            <div>
+                <span>{{ female_count }}</span>
+                <i class="female" style="height:{{ female_percent }}%"></i>
+                <b>👧 Female</b>
+            </div>
+        </div>
+        <p>
+            Male: <b>{{ male_percent }}%</b>
+            &nbsp;&nbsp; Female: <b>{{ female_percent }}%</b>
+        </p>
+    </div>
+
+</div>

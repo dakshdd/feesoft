@@ -5,7 +5,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Fee Entry</title>
-
   <style>
     * {
       box-sizing: border-box
@@ -15,7 +14,8 @@
       font-family: Arial, sans-serif;
       background: #f4f6f9;
       margin: 0;
-      padding: 15px
+      padding: 15px;
+      color: #222
     }
 
     .card {
@@ -35,17 +35,18 @@
     input,
     select,
     button {
-      padding: 8px;
+      padding: 9px;
       border: 1px solid #ccc;
-      border-radius: 5px
+      border-radius: 5px;
+      font: inherit
     }
 
-    #searchBox {
+    #searchBox,
+    #studentList {
       width: 100%
     }
 
     #studentList {
-      width: 100%;
       margin-top: 8px
     }
 
@@ -72,7 +73,8 @@
       background: #eef6ff;
       padding: 10px;
       border-radius: 7px;
-      margin-top: 12px
+      margin-top: 12px;
+      line-height: 1.7
     }
 
     .paybox {
@@ -80,6 +82,24 @@
       padding: 13px;
       background: #f8fafc;
       border-radius: 8px
+    }
+
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px
+    }
+
+    .fields label {
+      display: block;
+      font-weight: bold;
+      font-size: 13px;
+      margin-bottom: 4px
+    }
+
+    .fields input,
+    .fields select {
+      width: 100%
     }
 
     button {
@@ -121,6 +141,14 @@
       text-decoration: underline
     }
 
+    .actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 14px
+    }
+
     @media(max-width:650px) {
       .months {
         grid-template-columns: repeat(2, 1fr)
@@ -133,90 +161,55 @@
       .card {
         padding: 12px
       }
+
+      .fields {
+        grid-template-columns: 1fr
+      }
     }
   </style>
 </head>
 
 <body>
-
   <div class="card">
     <h2>Fee Entry</h2>
-
-    {% with messages=get_flashed_messages(with_categories=true) %}
-    {% for category,msg in messages %}
-    <div class="{{'error' if category=='error' else 'success'}}">{{msg}}</div>
-    {% endfor %}
-    {% endwith %}
-
+    {% with messages=get_flashed_messages(with_categories=true) %}{% for category,msg in messages %}<div
+      class="{{'error' if category=='error' else 'success'}}">{{msg}}</div>{% endfor %}{% endwith %}
     <label><b>Search Student</b></label>
     <input id="searchBox" type="text" placeholder="Student name / Admission Code..." autocomplete="off">
-
-    <select id="studentList" size="5"></select>
-
+    <select id="studentList" size="5" aria-label="Search results"></select>
     <div id="details"></div>
-
     <div id="monthBox" style="display:none">
-
       <h3>Select Months</h3>
       <div class="months" id="months"></div>
-
-      <div class="info">
-        <b>Selected Balance:</b> ₹<span id="selectedTotal">0.00</span><br>
-        <b>Student Balance:</b> ₹<span id="studentBalance">0.00</span>
+      <div class="info"><b>Selected Balance:</b> ₹<span id="selectedTotal">0.00</span><br><b>Student Balance:</b> ₹<span
+          id="studentBalance">0.00</span></div>
+      <div class="paybox">
+        <div class="fields">
+          <div><label for="amount">Total Amount Due</label><input id="amount" type="number" step="0.01" readonly></div>
+          <div><label for="paidAmount">Paid Amount</label><input id="paidAmount" type="number" step="0.01" min="0"
+              value="0"></div>
+          <div><label for="balanceAmount">Remaining Amount</label><input id="balanceAmount" type="number" step="0.01"
+              readonly></div>
+          <div><label for="lateFee">Late Fee</label><input id="lateFee" type="number" step="0.01" min="0" value="0">
+          </div>
+          <div><label for="mode">Payment Mode</label><select id="mode">
+              <option>Cash</option>
+              <option>Online</option>
+              <option>Cheque</option>
+              <option>UPI</option>
+            </select></div>
+          <div><label for="remark">Remark</label><input id="remark" type="text" placeholder="Optional remark"></div>
+        </div>
+        <p class="small">Auto late fee: ₹5 per day after the 10th. You can edit it. Late fee is recorded separately from
+          tuition/fee payment.</p>
+        <div class="actions"><button id="saveBtn">Save Payment</button></div>
       </div>
-
-      <div class="amount-box">
-
-        <label>Total Amount</label>
-        <input id="amount" type="number" step="0.01" readonly>
-
-        <label>Paid Amount</label>
-        <input id="paidAmount" type="number" step="0.01" min="0" value="0">
-
-        <label>Balance Amount</label>
-        <input id="balanceAmount" type="number" step="0.01" readonly>
-
-        <label>Late Fee</label>
-        <input id="lateFee" type="number" step="0.01" min="0">
-      </div>
-      <div class="small">
-        Auto ₹5/day after 10th. You can edit it.
-      </div>
-
-      <br>
-
-      <label><b>Payment Mode</b></label><br>
-      <select id="mode">
-        <option>Cash</option>
-        <option>Online</option>
-        <option>Cheque</option>
-        <option>UPI</option>
-      </select>
-
-      <br><br>
-
-      <label><b>Remark</b></label><br>
-      <input id="remark" type="text" style="width:90%">
-
-      <br><br>
-
-      <button id="saveBtn">Save Payment</button>
-
     </div>
   </div>
-
   <script>
-    window.FEE_URLS = {
-      autocomplete: "{{url_for('fee_entry_bp.autocomplete')}}",
-      details: "{{url_for('fee_entry_bp.student_details')}}",
-      monthTotal: "{{url_for('fee_entry_bp.month_total')}}",
-      months: "{{url_for('fee_entry_bp.all_months')}}",
-      pay: "{{url_for('fee_entry_bp.api_pay')}}"
-    };
+    window.FEE_URLS = { autocomplete: "{{url_for('fee_entry_bp.autocomplete')}}", details: "{{url_for('fee_entry_bp.student_details')}}", monthTotal: "{{url_for('fee_entry_bp.month_total')}}", months: "{{url_for('fee_entry_bp.all_months')}}", pay: "{{url_for('fee_entry_bp.api_pay')}}" };
   </script>
-
   <script src="{{url_for('static',filename='fee_entry.js')}}"></script>
-
 </body>
 
 </html>

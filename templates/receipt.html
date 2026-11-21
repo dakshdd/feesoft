@@ -134,24 +134,18 @@
       </p>
 
       <p><b>Father:</b> {{ father_name }}</p>
-
+      {% set receipt_months = months or selected_months or selected_month or month or [] %}
+      <p><strong>Date & Time:</strong> {{ date }}</p>
       <p>
-        <b>Date:</b> {{ date }}
-        &nbsp;|&nbsp;
-        <b>Mode:</b> {{ payment_mode }}
+        <b>Month:</b>
+        {% if receipt_months is string %}
+        {{ receipt_months }}
+        {% elif receipt_months is sequence %}
+        {{ receipt_months|join(", ") }}
+        {% else %}
+        {{ receipt_months }}
+        {% endif %}
       </p>
-      {% if months %}
-      <p>
-        <b>
-          {% if is_balance_payment %}
-          Balance Payment Month{% if months|length > 1 %}s{% endif %}:
-          {% else %}
-          Selected Month{% if months|length > 1 %}s{% endif %}:
-          {% endif %}
-        </b>
-        {{ months|join(", ") }}
-      </p>
-      {% endif %}
     </div>
 
     {% set ap=amount_paid|float %}
@@ -242,9 +236,10 @@
         <th>FEE TOTAL</th>
         <td>₹{{ "%.2f"|format(month_total|float) }}</td>
       </tr>
+      {% set display_paid = (paid_amount|float) + (late_fee|float) %}
       <tr>
         <th>PAID AMOUNT</th>
-        <td>₹{{ "%.2f"|format(paid_amount|float) }}</td>
+        <td>₹{{ "%.2f"|format(display_paid) }}</td>
       </tr>
       <tr>
         <th>BALANCE AMOUNT</th>
@@ -266,7 +261,12 @@
       {% endif %}
 
     </table>
-
+    <div style="margin-top:15px;text-align:right;border-top:2px solid #333;padding-top:10px;">
+      <h3 style="margin:5px 0;">
+        TOTAL AMOUNT RECEIVED:
+        ₹{{ "%.2f"|format((paid_amount or 0)|float + (late_fee or 0)|float) }}
+      </h3>
+    </div>
     <p style="text-align:right;margin-top:25px">
       CASHIER SIGNATURE
     </p>

@@ -1,0 +1,10 @@
+{% macro stat_card(icon, label, value, percent='', color='#3498db') %}
+<div class="stat-card">
+    <div class="stat-icon" style="color:{{ color }}">{{ icon }}</div>
+    <b>{{ label }}</b>
+    <strong>{{ value }}</strong>
+    {% if percent != '' %}
+    <small>{{ percent }}%</small>
+    {% endif %}
+</div>
+{% endmacro %}

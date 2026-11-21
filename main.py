@@ -1,17 +1,18 @@
-
 import os
 import json
-
+from datetime import datetime, timedelta, timezone
 from flask import Flask, render_template, request, redirect, url_for, session
 from werkzeug.security import check_password_hash, generate_password_hash
-from datetime import timedelta
 
 from db import (
     master_collection, counters_collection, transport_collection,
     tran_collection, users_collection, students_collection,
     teachers_collection, get_school
 )
-
+from fee_entry import (
+    fee_entry_bp, MONTHS as FEE_MONTHS,
+    month_detail, month_paid_map
+)
 from classrpt import classrpt_bp
 from student_crud import student_crud_bp
 from dailyreport import dailyreport_bp
@@ -20,7 +21,6 @@ from studledg import studledg_bp
 from receipt import receipt_bp
 from transport import transport_bp
 from feestru import feestru_bp
-from fee_entry import fee_entry_bp
 from app import master_bp
 from marks_entry import marks_entry_bp
 from report_card import report_card_bp
@@ -31,141 +31,210 @@ from homework import homework_bp
 from teachers_staff import teachers_staff_bp
 from tc_issue import tc_issue_bp
 
-
 app = Flask(__name__)
 app.secret_key = os.getenv("FLASK_SECRET_KEY", "dev_secret")
 app.permanent_session_lifetime = timedelta(minutes=30)
 
 
-# ================= FEE DATA =================
+# ---------------- CLERK ACCESS ----------------
+@app.before_request
+def restrict_clerk_access():
+    if session.get("role") == "clerk":
+        allowed = ["dashboard", "logout", "login", "static"]
+        blueprints = (
+            "master_bp", "fee_entry_bp", "receipt_bp",
+            "studledg_bp", "dailyreport_bp", "defaulter_bp"
+        )
+        endpoint = request.endpoint or ""
+        if endpoint not in allowed and not endpoint.startswith(
+            tuple(x + "." for x in blueprints)
+        ):
+            return redirect(url_for("dashboard"))
+
+
+# ---------------- FEE DATA ----------------
 def load_fee_data():
-    path = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "fee_data.json"
-    )
-
+    path = os.path.join(os.path.dirname(
+        os.path.abspath(__file__)), "fee_data.json")
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
-
-        if isinstance(data, dict):
-            return data
-
-        return {}
-
+        return data if isinstance(data, dict) else {}
     except Exception as e:
         print("FEE DATA ERROR:", e)
         return {}
 
 
-# ================= LOGIN =================
+# ---------------- CLASS/SECTION FEE GRAPH ----------------
+def get_class_section_fee_graph():
+    students = list(master_collection.find({}))
+    combinations = set()
+
+    for s in students:
+        cls = str(s.get("class") or s.get("class_id") or "").strip()
+        sec = str(s.get("section") or s.get("sec")
+                  or s.get("sec_id") or "").strip()
+        if cls:
+            combinations.add((cls, sec))
+
+    classes = sorted({x[0] for x in combinations})
+    selected_class = request.args.get("fee_class", "").strip()
+    if selected_class not in classes:
+        selected_class = classes[0] if classes else ""
+
+    sections = sorted(
+        {sec for cls, sec in combinations if cls == selected_class})
+    selected_section = request.args.get("fee_section", "").strip()
+    if selected_section not in sections:
+        selected_section = sections[0] if sections else ""
+
+    graph = []
+    for month in FEE_MONTHS:
+        total = paid = 0.0
+
+        for s in students:
+            cls = str(s.get("class") or s.get("class_id") or "").strip()
+            sec = str(s.get("section") or s.get("sec")
+                      or s.get("sec_id") or "").strip()
+
+            if cls != selected_class or sec != selected_section:
+                continue
+
+            # Monthly payable amount from fee_entry.py calculation
+            due_data = month_detail(s, month) or {}
+            total += float(due_data.get("total", 0) or 0)
+
+            # Paid amount excludes cancelled receipts; handles old transactions too
+            adm = str(s.get("adm_code", "")).strip()
+            paid_map = month_paid_map(adm, s) if adm else {}
+            paid += float(paid_map.get(month, 0) or 0)
+
+        total = round(total, 2)
+        paid = round(paid, 2)
+        graph.append({
+            "month": month[:3],
+            "total": total,
+            "paid": paid,
+            "pending": round(max(total - paid, 0), 2)
+        })
+
+    return classes, sections, selected_class, selected_section, graph
+
+
+# ---------------- LOGIN ----------------
 @app.route("/", methods=["GET", "POST"])
 def login():
-
     if request.method == "POST":
-
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
-
         user = users_collection.find_one({
             "username": {"$regex": f"^{username}$", "$options": "i"}
         })
 
+        valid = False
         if user:
             try:
                 valid = check_password_hash(
-                    user.get("password_hash", ""),
-                    password
-                )
-            except:
+                    user.get("password_hash", ""), password)
+            except Exception:
                 valid = False
 
-            if valid:
+        if valid:
+            session.clear()
+            session.permanent = True
+            role = user.get("role", "user")
 
-                session.clear()
-                session.permanent = True
+            if role == "teacher":
+                session.update({
+                    "user": user.get("username", username),
+                    "role": "teacher",
+                    "teacher_logged_in": True,
+                    "teacher_id": str(user.get("_id")),
+                    "teacher_name": user.get("teacher_name", user.get("username", username)),
+                    "teacher_class": user.get("class_id", ""),
+                    "teacher_section": user.get("sec_id", ""),
+                    "school_id": user.get("school_id", "SCHOOL001")
+                })
+                return redirect(url_for("teacher_login_bp.teacher_dashboard"))
 
-                role = user.get("role", "user")
-
-                if role == "teacher":
-
-                    session["user"] = user.get("username", username)
-                    session["role"] = "teacher"
-                    session["teacher_logged_in"] = True
-                    session["teacher_id"] = str(user.get("_id"))
-                    session["teacher_name"] = user.get(
-                        "teacher_name",
-                        user.get("username", username)
-                    )
-                    session["teacher_class"] = user.get("class_id", "")
-                    session["teacher_section"] = user.get("sec_id", "")
-                    session["school_id"] = user.get(
-                        "school_id", "SCHOOL001"
-                    )
-
-                    return redirect(
-                        url_for("teacher_login_bp.teacher_dashboard")
-                    )
-
+            if role in ["admin", "clerk"]:
                 session["user"] = user.get("username", username)
                 session["role"] = role
-
                 return redirect(url_for("dashboard"))
 
-        return render_template(
-            "login.html",
-            error="Invalid username or password."
-        )
-
+        return render_template("login.html", error="Invalid username or password.")
     return render_template("login.html")
 
 
-# ================= ADMIN DASHBOARD =================
+# ---------------- DASHBOARD ----------------
 @app.route("/dashboard")
 def dashboard():
-
-    if "user" not in session or session.get("role") != "admin":
+    if "user" not in session or session.get("role") not in ["admin", "clerk"]:
         return redirect(url_for("login"))
-
-    return render_template(
-        "base.html",
-        role=session.get("role"),
-        school=get_school()
-    )
+    return render_template("base.html", role=session.get("role"), school=get_school())
 
 
-# ================= WELCOME =================
+# ---------------- WELCOME ----------------
 @app.route("/welcome")
 def home():
-
     if "user" not in session:
         return redirect(url_for("login"))
 
     total_students = master_collection.count_documents({})
-
     male_count = master_collection.count_documents({
         "gender": {"$regex": "^male$", "$options": "i"}
     })
-
     female_count = master_collection.count_documents({
         "gender": {"$regex": "^female$", "$options": "i"}
     })
-
     new_admissions = master_collection.count_documents({
         "doa": {"$regex": r"^\d{2}-\d{2}-2026$"}
     })
 
-    male_percent = round(
-        male_count * 100 / total_students, 1
-    ) if total_students else 0
-
-    female_percent = round(
-        female_count * 100 / total_students, 1
-    ) if total_students else 0
-
+    male_percent = round(male_count * 100 / total_students,
+                         1) if total_students else 0
+    female_percent = round(female_count * 100 /
+                           total_students, 1) if total_students else 0
     new_admissions_percent = round(
-        new_admissions * 100 / total_students, 1
-    ) if total_students else 0
+        new_admissions * 100 / total_students, 1) if total_students else 0
+    total_employees = teachers_collection.count_documents({})
+
+    # Today's Cash + Online Collection (IST)
+    ist = timezone(timedelta(hours=5, minutes=30))
+    today = datetime.now(ist).date()
+    start = datetime.combine(today, datetime.min.time())
+    end = start + timedelta(days=1)
+    ddmmyyyy, iso = today.strftime("%d-%m-%Y"), today.strftime("%Y-%m-%d")
+
+    transactions = tran_collection.find({
+        "$or": [
+            {"date": {"$gte": start, "$lt": end}},
+            {"date": {"$regex": "^" + ddmmyyyy + "$"}},
+            {"date": {"$regex": "^" + iso}}
+        ],
+        "is_cancelled": {"$ne": True},
+        "status": {"$nin": ["Cancelled", "Canceled", "Void", "Reversed"]}
+    })
+
+    cash = online = 0.0
+    for t in transactions:
+        amount = t.get("paid_amount")
+        if amount in (None, ""):
+            amount = t.get("paid")
+        if amount in (None, ""):
+            amount = t.get("amount", 0)
+        try:
+            amount = float(str(amount).replace(
+                ",", "").replace("₹", "").strip() or 0)
+        except (TypeError, ValueError):
+            continue
+
+        if str(t.get("payment_mode", "Cash")).strip().lower() == "cash":
+            cash += amount
+        else:
+            online += amount
+
+    classes, sections, selected_class, selected_section, fee_graph = get_class_section_fee_graph()
 
     return render_template(
         "welcome.html",
@@ -176,22 +245,29 @@ def home():
         male_percent=male_percent,
         female_percent=female_percent,
         new_admissions_percent=new_admissions_percent,
+        total_employees=total_employees,
+        today_cash_collection=round(cash, 2),
+        today_online_collection=round(online, 2),
+        today_fee_collection=round(cash + online, 2),
+        fee_classes=classes,
+        fee_sections=sections,
+        selected_fee_class=selected_class,
+        selected_fee_section=selected_section,
+        fee_graph=fee_graph,
         school=get_school()
     )
 
 
-# ================= ADMIN LOGOUT =================
+# ---------------- LOGOUT ----------------
 @app.route("/logout")
 def logout():
-
     session.clear()
     return redirect(url_for("login"))
 
 
-# ================= CREATE USER =================
+# ---------------- CREATE USER ----------------
 @app.route("/create_user", methods=["GET", "POST"])
 def create_user():
-
     if "user" not in session or session.get("role") != "admin":
         return redirect(url_for("login"))
 
@@ -199,28 +275,22 @@ def create_user():
     classes = list(fee_data.keys())
 
     if request.method == "POST":
-
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         role = request.form.get("role", "")
 
-        if not username or not password:
-            return render_template(
-                "create_user.html",
-                error="Username and password required!",
-                fee_data=fee_data,
-                classes=classes
-            )
+        def page_error(message):
+            return render_template("create_user.html", error=message,
+                                   fee_data=fee_data, classes=classes)
 
+        if not username or not password:
+            return page_error("Username and password required!")
+        if role not in ["admin", "teacher", "parent", "clerk"]:
+            return page_error("Invalid role!")
         if users_collection.find_one({
             "username": {"$regex": f"^{username}$", "$options": "i"}
         }):
-            return render_template(
-                "create_user.html",
-                error="⚠ User already exists!",
-                fee_data=fee_data,
-                classes=classes
-            )
+            return page_error("User already exists!")
 
         doc = {
             "username": username,
@@ -229,73 +299,59 @@ def create_user():
         }
 
         if role == "teacher":
-
-            class_id = request.form.get("class_id", "").strip()
-            sec_id = request.form.get("sec_id", "").strip()
-
-            doc["class_id"] = class_id
-            doc["sec_id"] = sec_id
+            cls = request.form.get("class_id", "").strip()
+            sec = request.form.get("sec_id", "").strip()
+            if cls not in fee_data or sec not in ["A", "B", "C"]:
+                return page_error("Please select valid class and section!")
+            doc.update({"class_id": cls, "sec_id": sec})
 
         elif role == "parent":
-
-            doc["adm_code"] = request.form.get(
-                "adm_code", ""
-            ).strip()
+            adm = request.form.get("adm_code", "").strip()
+            if not adm:
+                return page_error("Admission Code required!")
+            doc["adm_code"] = adm
 
         users_collection.insert_one(doc)
-
         return render_template(
             "create_user.html",
-            success=f"✅ User '{username}' created successfully!",
-            fee_data=fee_data,
-            classes=classes
+            success=f"User '{username}' created successfully!",
+            fee_data=fee_data, classes=classes
         )
 
-    return render_template(
-        "create_user.html",
-        fee_data=fee_data,
-        classes=classes
-    )
+    return render_template("create_user.html", fee_data=fee_data, classes=classes)
 
 
-# ================= RESET PASSWORD =================
+# ---------------- RESET PASSWORD ----------------
 @app.route("/reset_password", methods=["GET", "POST"])
 def reset_password():
-
     if "user" not in session or session.get("role") not in ["admin", "teacher"]:
         return redirect(url_for("login"))
 
     if request.method == "POST":
+        adm = request.form.get("adm_code", "").strip()
+        password = request.form.get("new_password", "")
+        if not adm or not password:
+            return render_template("reset_password.html",
+                                   error="Admission code and new password required!")
 
-        adm_code = request.form.get("adm_code")
-        new_password = request.form.get("new_password")
-
-        student = master_collection.find_one({
-            "adm_code": adm_code
-        })
-
+        student = master_collection.find_one({"adm_code": adm})
         if not student:
-            return render_template(
-                "reset_password.html",
-                error="❌ Admission code not found!"
-            )
+            return render_template("reset_password.html",
+                                   error="Admission code not found!")
 
         master_collection.update_one(
-            {"adm_code": adm_code},
-            {"$set": {
-                "password_hash": generate_password_hash(new_password)
-            }}
+            {"adm_code": adm},
+            {"$set": {"password_hash": generate_password_hash(password)}}
         )
-
         return render_template(
             "reset_password.html",
-            success=f"✅ Password reset for Admission {adm_code}"
+            success=f"Password reset for Admission {adm}"
         )
 
     return render_template("reset_password.html")
 
 
-# ================= BLUEPRINTS =================
+# ---------------- BLUEPRINTS ----------------
 app.register_blueprint(master_bp, url_prefix="/master")
 app.register_blueprint(fee_entry_bp, url_prefix="/fee")
 app.register_blueprint(feestru_bp, url_prefix="/structure")
@@ -314,7 +370,6 @@ app.register_blueprint(attendance_bp)
 app.register_blueprint(homework_bp)
 app.register_blueprint(teachers_staff_bp)
 app.register_blueprint(tc_issue_bp, url_prefix="/tc")
-
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)

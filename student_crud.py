@@ -1,134 +1,728 @@
-import os
-from flask import Blueprint, request, render_template_string
-from pymongo import MongoClient
-import datetime
 
-# ------------------ Blueprint Setup ------------------
+import os
+import json
+from datetime import datetime
+from flask import Blueprint, request, redirect, url_for, render_template_string
+from db import master_collection
+
+# ---------------- OPTIONAL DB COLLECTIONS ----------------
+try:
+    from db import transport_collection
+except ImportError:
+    transport_collection = None
+
+try:
+    from db import school_collection
+except ImportError:
+    school_collection = None
+
 student_crud_bp = Blueprint("student_crud_bp", __name__)
 
-# ------------------ MongoDB Connection ------------------
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+FEE_FILE = os.path.join(BASE_DIR, "fee_data.json")
 
-client = MongoClient(MONGO_URI)
-db = client["school_db"]
-master = db["master"]
+SECTIONS = ["A", "B", "C", "D", "E"]
+CATEGORIES = ["GEN", "OBC", "SC", "ST", "EWS"]
+GENDERS = ["Male", "Female", "Other"]
+RELIGIONS = ["Hindu", "Sikh", "Muslim", "Christian", "Jain", "Other"]
 
-# ------------------ Utility Functions ------------------
+MONTHLY_FIELDS = [
+    "devl", "eclass", "science", "computer", "kgarten"
+]
+
+# ---------------- HELPERS ----------------
+
+
+def number(value):
+    try:
+        return float(str(value or 0).replace(",", "").strip())
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def get_fee_data():
+    try:
+        with open(FEE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def get_classes():
+    return list(get_fee_data().keys())
+
+
+def get_transport_stands():
+    try:
+        if transport_collection is not None:
+            return sorted([
+                str(x) for x in
+                transport_collection.distinct("stand_name") if x
+            ])
+    except Exception:
+        pass
+    return []
 
 
 def find_student(adm_code):
-    return master.find_one({"adm_code": adm_code})
+    return master_collection.find_one({
+        "adm_code": str(adm_code).strip().upper()
+    })
 
 
-def update_student(adm_code, updates):
-    student = find_student(adm_code)
-    if not student:
-        return False, "❌ Student not found!"
+def calculate_fees(data):
+    admission = number(data.get("admission"))
+    annual = number(data.get("annual"))
+    tuition = number(data.get("tuition"))
 
-    # handle date and transport separately
-    if "date_of_admission" in updates:
-        try:
-            updates["date_of_admission"] = datetime.datetime.strptime(
-                updates["date_of_admission"], "%Y-%m-%d")
-        except Exception:
-            pass
+    # These five heads are stored as annual amounts in MongoDB.
+    other_annual = sum(
+        number(data.get(field + "_fee"))
+        for field in MONTHLY_FIELDS
+    )
 
-    if "transport_stand" in updates or "transport_charges" in updates:
-        transport = student.get("transport", {})
-        if "transport_stand" in updates:
-            transport["stand"] = updates["transport_stand"]
-            del updates["transport_stand"]
-        if "transport_charges" in updates:
-            try:
-                transport["charges"] = int(updates["transport_charges"])
-            except Exception:
-                transport["charges"] = updates["transport_charges"]
-            del updates["transport_charges"]
-        updates["transport"] = transport
+    transport = number(data.get("transport_charges"))
+    discount = number(data.get("discount"))
+    paid = number(data.get("paid_fee"))
 
-    result = master.update_one({"adm_code": adm_code}, {"$set": updates})
-    if result.modified_count > 0:
-        return True, "✅ Student record updated successfully!"
-    else:
-        return False, "⚠️ No changes made."
+    # Admission + Annual: once
+    # Tuition: 12 months
+    # Other heads: 12 months (stored annually)
+    # Transport: 10.5 months
+    total = (
+        admission
+        + annual
+        + tuition * 12
+        + other_annual
+        + transport * 10.5
+        - discount
+    )
+
+    total = round(max(0, total), 2)
+    balance = round(max(0, total - paid), 2)
+
+    return total, balance
 
 
-# ------------------ HTML Template ------------------
-template = """
+def school_details():
+    try:
+        if school_collection is not None:
+            return school_collection.find_one({}, {"_id": 0}) or {}
+    except Exception:
+        pass
+    return {}
+
+
+def monthly_value(student, field):
+    # MongoDB stores these heads as yearly amounts.
+    return round(number(student.get(field + "_fee")) / 12, 2)
+
+
+# ---------------- FORM ----------------
+
+PAGE = """
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <title>Student Modify Inline</title>
-    <style>
-        body { font-family: "Segoe UI", sans-serif; background:#f4f6f9; margin:0; padding:20px; }
-        .container { max-width:900px; margin:auto; background:white; padding:30px; border-radius:8px; box-shadow:0 4px 10px rgba(0,0,0,0.1); }
-        h2 { text-align:center; color:#2c3e50; }
-        table { width:100%; border-collapse:collapse; margin-top:20px; }
-        th, td { border:1px solid #ddd; padding:8px; text-align:left; }
-        th { background:#34495e; color:white; }
-        input { width:100%; padding:6px; border:1px solid #ccc; border-radius:4px; }
-        button { margin-top:20px; padding:12px; background:#1abc9c; color:white; border:none; border-radius:4px; font-size:16px; cursor:pointer; }
-        button:hover { background:#16a085; }
-        .message { margin-top:20px; text-align:center; font-size:16px; font-weight:bold; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modify Admission</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf2f8;font-family:Arial;color:#26364a}
+.wrap{max-width:1100px;margin:25px auto;padding:12px}
+.card{background:white;padding:24px;border-radius:14px;box-shadow:0 4px 20px #0001}
+h2{color:#164879;margin-top:0}
+h3{background:#eaf2fc;color:#174b7b;padding:11px;border-radius:7px;margin-top:23px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+label{font-size:13px;font-weight:bold;display:block;margin-bottom:6px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px;background:white}
+textarea{min-height:65px}
+button,.btn{border:0;padding:12px 18px;border-radius:7px;color:white;background:#1765ad;font-weight:bold;cursor:pointer;text-decoration:none;display:inline-block}
+.green{background:#13834d}.orange{background:#e58a19}.dark{background:#46566c}
+.search{display:flex;gap:10px;max-width:600px}
+.search input{flex:1}
+.info{padding:13px;background:#eff6ff;border-radius:7px;margin:15px 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.totalbox{background:#eaf8ef;border:1px solid #b9e4c7;padding:15px;border-radius:9px}
+.totalbox input{font-weight:bold;font-size:17px}
+@media(max-width:700px){.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:450px){.grid{grid-template-columns:1fr}.search{flex-direction:column}}
+@media print{
+body{background:white}.wrap{margin:0;padding:0}.card{box-shadow:none}
+.no-print{display:none!important}
+input,select,textarea{border:0;padding:3px;appearance:none}
+h3{background:#eee!important;color:black!important;print-color-adjust:exact}
+}
+</style>
 </head>
+
 <body>
-    <div class="container">
-        <h2>📝 Master Student Modify (Inline)</h2>
-        
-        <!-- Step 1: Find Student -->
-        <form method="POST" action="/mastmodi/find">
-            <label>Enter Admission Code:</label>
-            <input type="text" name="adm_code" required>
-            <button type="submit">Find</button>
-        </form>
+<div class="wrap">
+<div class="card">
 
-        {% if student %}
-        <h3>Student Record</h3>
-        <form method="POST" action="/mastmodi/update">
-            <input type="hidden" name="adm_code" value="{{ student.adm_code }}">
-            <table>
-                {% for key, value in student.items() %}
-                    {% if key != "_id" %}
-                    <tr>
-                        <th>{{ key }}</th>
-                        <td><input type="text" name="{{ key }}" value="{{ value }}"></td>
-                    </tr>
-                    {% endif %}
-                {% endfor %}
-            </table>
-            <button type="submit">Update Record</button>
-        </form>
-        {% endif %}
+<h2>🎓 MODIFY STUDENT ADMISSION</h2>
 
-        <div class="message">{{ message }}</div>
-    </div>
+<div class="no-print">
+<form class="search" method="GET"
+action="{{url_for('student_crud_bp.modify_admission')}}">
+<input name="adm_code" placeholder="Enter Admission Code"
+value="{{adm_code}}" required>
+<button type="submit">FIND STUDENT</button>
+</form>
+
+{% if message %}
+<div class="info">{{message}}</div>
+{% endif %}
+</div>
+
+{% if student %}
+
+<div class="info">
+<strong>Admission No:</strong> {{student.get('adm_code')}}
+&nbsp; | &nbsp;
+<strong>Student:</strong> {{student.get('student_name','')}}
+</div>
+
+<form method="POST"
+action="{{url_for('student_crud_bp.update_admission')}}">
+
+<input type="hidden" name="adm_code"
+value="{{student.get('adm_code')}}">
+
+<h3>1. Student Details</h3>
+<div class="grid">
+
+<div>
+<label>Student Name</label>
+<input name="student_name" required
+value="{{student.get('student_name','')}}">
+</div>
+
+<div>
+<label>Date of Birth</label>
+<input name="dob" value="{{student.get('dob','')}}">
+</div>
+
+<div>
+<label>Admission Date</label>
+<input name="doa" value="{{student.get('doa','')}}">
+</div>
+
+<div>
+<label>Gender</label>
+<select name="gender">
+{% for x in genders %}
+<option value="{{x}}" {% if student.get('gender')==x %}selected{% endif %}>{{x}}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Religion</label>
+<select name="religion">
+<option value="">Select Religion</option>
+{% for x in religions %}
+<option value="{{x}}" {% if student.get('religion')==x %}selected{% endif %}>{{x}}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Category</label>
+<select name="catg">
+{% for x in categories %}
+<option value="{{x}}" {% if student.get('catg')==x %}selected{% endif %}>{{x}}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Class</label>
+<select name="class" id="class" onchange="applyClassFees()" required>
+{% for x in classes %}
+<option value="{{x}}" {% if student.get('class')==x %}selected{% endif %}>{{x}}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Section</label>
+<select name="sec">
+{% for x in sections %}
+<option value="{{x}}" {% if student.get('sec')==x %}selected{% endif %}>{{x}}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Blood Group</label>
+<input name="blood_group" value="{{student.get('blood_group','')}}">
+</div>
+
+</div>
+
+<h3>2. Father & Mother Details</h3>
+<div class="grid">
+
+<div>
+<label>Father Name</label>
+<input name="father_name" value="{{student.get('father_name','')}}">
+</div>
+
+<div>
+<label>Father Occupation</label>
+<input name="father_occupation" value="{{student.get('father_occupation','')}}">
+</div>
+
+<div>
+<label>Father Contact</label>
+<input name="contact" value="{{student.get('contact','')}}">
+</div>
+
+<div>
+<label>Mother Name</label>
+<input name="mother_name" value="{{student.get('mother_name','')}}">
+</div>
+
+<div>
+<label>Mother Occupation</label>
+<input name="mother_occupation" value="{{student.get('mother_occupation','')}}">
+</div>
+
+<div>
+<label>Alternate Contact</label>
+<input name="alternate_contact" value="{{student.get('alternate_contact','')}}">
+</div>
+
+<div>
+<label>Sibling Name</label>
+<input name="sibling_name" value="{{student.get('sibling_name','')}}">
+</div>
+
+<div>
+<label>Sibling Class</label>
+<input name="sibling_class" value="{{student.get('sibling_class','')}}">
+</div>
+
+<div style="grid-column:1/-1">
+<label>Address</label>
+<textarea name="address">{{student.get('address','')}}</textarea>
+</div>
+
+</div>
+
+<h3>3. Transport Details</h3>
+<div class="grid">
+
+<div>
+<label>Transport Stand</label>
+<select name="transport_stand">
+<option value="NIL">NIL</option>
+{% for x in stands %}
+<option value="{{x}}" {% if student.get('transport_stand')==x %}selected{% endif %}>{{x}}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Monthly Transport Charges</label>
+<input type="number" step="0.01" name="transport_charges"
+value="{{student.get('transport_charges',0)}}">
+</div>
+
+<div>
+<label>Bus Number</label>
+<input name="bus_no" value="{{student.get('bus_no','')}}">
+</div>
+
+</div>
+
+<h3>4. Fee Details (₹)</h3>
+<div class="grid">
+
+<div>
+<label>Admission Fee (One Time)</label>
+<input type="number" step="0.01" name="admission" id="admission"
+value="{{student.get('admission',student.get('admission_fee',0))}}">
+</div>
+
+<div>
+<label>Annual Fee (One Time)</label>
+<input type="number" step="0.01" name="annual" id="annual"
+value="{{student.get('annual',student.get('annual_fee',0))}}">
+</div>
+
+<div>
+<label>Monthly Tuition Fee</label>
+<input type="number" step="0.01" name="tuition" id="tuition"
+value="{{student.get('tuition',student.get('tuition_fee',0))}}">
+</div>
+
+{% for field in monthly_fields %}
+<div>
+<label>{{field.replace('_',' ').title()}} (Monthly)</label>
+<input type="number" step="0.01"
+name="{{field}}" id="{{field}}"
+value="{{monthly_values[field]}}">
+</div>
+{% endfor %}
+
+<div>
+<label>Discount (Yearly)</label>
+<input type="number" step="0.01"
+name="discount" id="discount"
+value="{{student.get('discount',0)}}">
+</div>
+
+</div>
+
+<h3>5. Fee Summary</h3>
+<div class="grid totalbox">
+
+<div>
+<label>Total Fee (₹)</label>
+<input id="total_display" readonly>
+</div>
+
+<div>
+<label>Already Paid (₹)</label>
+<input id="paid_display" readonly
+value="{{student.get('paid_fee',0)}}">
+</div>
+
+<div>
+<label>Balance Fee (₹)</label>
+<input id="balance_display" readonly>
+</div>
+
+</div>
+
+<div class="info">
+Admission + Annual = Once yearly |
+Tuition and other heads = 12 months |
+Transport = 10.5 months.
+<br>
+Existing payment records are not modified.
+</div>
+
+<div class="actions no-print">
+<button type="submit" class="green">💾 UPDATE ADMISSION</button>
+
+<a class="btn orange" target="_blank"
+href="{{url_for('student_crud_bp.print_admission',adm_code=student.get('adm_code'))}}">
+🖨 PRINT FORM
+</a>
+
+<a class="btn dark"
+href="{{url_for('student_crud_bp.modify_admission')}}">
+NEW SEARCH
+</a>
+</div>
+
+</form>
+{% endif %}
+
+</div>
+</div>
+
+<script>
+const FEE_DATA = {{fee_rates|tojson}};
+
+function val(name){
+    let el=document.querySelector('[name="'+name+'"]');
+    return el ? (parseFloat(el.value)||0) : 0;
+}
+
+function calculateTotal(){
+    let total =
+        val("admission") +
+        val("annual") +
+        val("tuition")*12 +
+        val("devl")*12 +
+        val("eclass")*12 +
+        val("science")*12 +
+        val("computer")*12 +
+        val("kgarten")*12 +
+        val("transport_charges")*10.5 -
+        val("discount");
+
+    let paid=val("paid_fee");
+
+    document.getElementById("total_display").value =
+        Math.max(0,total).toFixed(2);
+
+    document.getElementById("balance_display").value =
+        Math.max(0,total-paid).toFixed(2);
+}
+
+function applyClassFees(){
+    let cls=document.getElementById("class").value;
+    let fees=FEE_DATA[cls] || {};
+
+    ["admission","annual","tuition"].forEach(function(key){
+        let el=document.getElementById(key);
+        if(el && fees[key]!==undefined){
+            el.value=fees[key];
+        }
+    });
+
+    calculateTotal();
+}
+
+document.querySelectorAll(
+    'input[type="number"]'
+).forEach(function(el){
+    el.addEventListener("input",calculateTotal);
+});
+
+document.addEventListener("DOMContentLoaded",calculateTotal);
+</script>
+
 </body>
 </html>
 """
 
-# ------------------ Routes ------------------
+
+# ---------------- MODIFY ADMISSION ----------------
+
+@student_crud_bp.route("/mastmodi/", methods=["GET"])
+@student_crud_bp.route("/modify", methods=["GET"])
+def modify_admission():
+
+    adm_code = request.args.get("adm_code", "").strip().upper()
+    student = find_student(adm_code) if adm_code else None
+
+    message = ""
+    if adm_code and not student:
+        message = "Student not found. Please check Admission Code."
+
+    monthly_values = {}
+
+    if student:
+        for field in MONTHLY_FIELDS:
+            monthly_values[field] = monthly_value(student, field)
+
+    return render_template_string(
+        PAGE,
+        student=student,
+        adm_code=adm_code,
+        message=message,
+        classes=get_classes(),
+        fee_rates=get_fee_data(),
+        sections=SECTIONS,
+        categories=CATEGORIES,
+        genders=GENDERS,
+        religions=RELIGIONS,
+        stands=get_transport_stands(),
+        monthly_fields=MONTHLY_FIELDS,
+        monthly_values=monthly_values
+    )
 
 
-@student_crud_bp.route("/", methods=["GET"])
-def home():
-    return render_template_string(template, student=None, message="")
-
-
-@student_crud_bp.route("/find", methods=["POST"])
-def find():
-    adm_code = request.form["adm_code"]
-    student = find_student(adm_code)
-    if not student:
-        return render_template_string(template, student=None, message="❌ Student not found!")
-    return render_template_string(template, student=student, message="✅ Student found!")
-
+# ---------------- UPDATE ADMISSION ----------------
 
 @student_crud_bp.route("/update", methods=["POST"])
-def update():
-    adm_code = request.form["adm_code"]
-    updates = {k: v for k, v in request.form.items() if k != "adm_code"}
-    success, message = update_student(adm_code, updates)
+@student_crud_bp.route("/modify/update", methods=["POST"])
+def update_admission():
+
+    adm_code = request.form.get("adm_code", "").strip().upper()
+    old = find_student(adm_code)
+
+    if not old:
+        return "Student not found", 404
+
+    cls = request.form.get("class", "").strip()
+    fee_rates = get_fee_data()
+
+    update = {}
+
+    text_fields = [
+        "student_name", "dob", "doa", "gender", "religion",
+        "catg", "class", "sec", "blood_group",
+        "father_name", "father_occupation",
+        "mother_name", "mother_occupation",
+        "contact", "alternate_contact",
+        "sibling_name", "sibling_class", "address",
+        "transport_stand", "bus_no"
+    ]
+
+    for field in text_fields:
+        if field in request.form:
+            update[field] = request.form.get(field, "").strip()
+
+    # Class change: apply official admission, annual and tuition rates.
+    old_class = old.get("class", "")
+    changed_class = cls != old_class
+
+    if changed_class and cls in fee_rates:
+        update["admission"] = number(fee_rates[cls].get("admission"))
+        update["annual"] = number(fee_rates[cls].get("annual"))
+        update["tuition"] = number(fee_rates[cls].get("tuition"))
+    else:
+        for field in ["admission", "annual", "tuition"]:
+            if field in request.form:
+                update[field] = number(request.form.get(field))
+
+    # Monthly additional heads are stored annually in MongoDB.
+    for field in MONTHLY_FIELDS:
+        if field in request.form:
+            update[field + "_fee"] = round(
+                number(request.form.get(field)) * 12, 2
+            )
+
+    for field in ["transport_charges", "discount"]:
+        if field in request.form:
+            update[field] = number(request.form.get(field))
+
+    # Preserve existing payment amount and payment history.
+    fee_data = dict(old)
+    fee_data.update(update)
+
+    total, balance = calculate_fees(fee_data)
+
+    update["total_fee"] = total
+    update["balance_fee"] = balance
+    update["updated_at"] = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
+
+    master_collection.update_one(
+        {"_id": old["_id"]},
+        {"$set": update}
+    )
+
+    return redirect(
+        url_for("student_crud_bp.modify_admission", adm_code=adm_code)
+    )
+
+
+# ---------------- PRINT REGISTRATION FORM ----------------
+
+@student_crud_bp.route("/print/<adm_code>")
+def print_admission(adm_code):
+
     student = find_student(adm_code)
-    return render_template_string(template, student=student, message=message)
+
+    if not student:
+        return "Student not found", 404
+
+    school = school_details()
+
+    monthly = {
+        field: monthly_value(student, field)
+        for field in MONTHLY_FIELDS
+    }
+
+    details = [
+        ("Admission No", student.get("adm_code")),
+        ("Student Name", student.get("student_name")),
+        ("Date of Birth", student.get("dob")),
+        ("Admission Date", student.get("doa")),
+        ("Gender", student.get("gender")),
+        ("Religion", student.get("religion")),
+        ("Category", student.get("catg")),
+        ("Class", student.get("class")),
+        ("Section", student.get("sec")),
+        ("Blood Group", student.get("blood_group"))
+    ]
+
+    parents = [
+        ("Father Name", student.get("father_name")),
+        ("Father Occupation", student.get("father_occupation")),
+        ("Mother Name", student.get("mother_name")),
+        ("Mother Occupation", student.get("mother_occupation")),
+        ("Contact", student.get("contact")),
+        ("Alternate Contact", student.get("alternate_contact")),
+        ("Sibling Name", student.get("sibling_name")),
+        ("Sibling Class", student.get("sibling_class")),
+        ("Address", student.get("address"))
+    ]
+
+    fees = [
+        ("Admission Fee", student.get("admission", 0)),
+        ("Annual Fee", student.get("annual", 0)),
+        ("Monthly Tuition", student.get("tuition", 0)),
+        ("Monthly Development", monthly["devl"]),
+        ("Monthly E-Class", monthly["eclass"]),
+        ("Monthly Science", monthly["science"]),
+        ("Monthly Computer", monthly["computer"]),
+        ("Monthly KGarten", monthly["kgarten"]),
+        ("Transport Stand", student.get("transport_stand")),
+        ("Bus Number", student.get("bus_no")),
+        ("Monthly Transport", student.get("transport_charges", 0)),
+        ("Discount", student.get("discount", 0)),
+        ("Total Fee", student.get("total_fee", 0)),
+        ("Paid Fee", student.get("paid_fee", 0)),
+        ("Balance Fee", student.get("balance_fee", 0))
+    ]
+
+    return render_template_string("""
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Student Registration</title>
+<style>
+body{font-family:Arial;margin:25px;color:#222}
+header{text-align:center;border-bottom:2px solid #333;padding:10px}
+h3{background:#eaf0f6;padding:9px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.item{border-bottom:1px solid #ddd;padding:8px}
+b{display:inline-block;min-width:150px}
+button{padding:10px 22px;background:#1765ad;color:white;border:0;cursor:pointer}
+@media print{.no-print{display:none}}
+</style>
+</head>
+<body>
+
+<header>
+<h2>{{school.get('school_name',school.get('name','SCHOOL'))}}</h2>
+<p>{{school.get('address','')}}</p>
+<p>{{school.get('phone','')}}</p>
+<h3>STUDENT REGISTRATION FORM</h3>
+</header>
+
+<h3>Student Details</h3>
+<div class="grid">
+{% for k,v in details %}
+<div class="item"><b>{{k}}:</b> {{v or '-'}}</div>
+{% endfor %}
+</div>
+
+<h3>Parent Details</h3>
+<div class="grid">
+{% for k,v in parents %}
+<div class="item"><b>{{k}}:</b> {{v or '-'}}</div>
+{% endfor %}
+</div>
+
+<h3>Transport & Fee Details</h3>
+<div class="grid">
+{% for k,v in fees %}
+<div class="item"><b>{{k}}:</b> {{v or 0}}</div>
+{% endfor %}
+</div>
+
+<br><br>
+<div class="grid">
+<div>Parent Signature: __________________</div>
+<div>Principal Signature: ________________</div>
+</div>
+
+<br>
+<div class="no-print">
+<button onclick="window.print()">PRINT</button>
+</div>
+</body>
+</html>
+""", student=student, school=school,
+                                  details=details, parents=parents, fees=fees)
+
+
+# ---------------- DASHBOARD COMPATIBILITY ----------------
+
+@student_crud_bp.route("/")
+@student_crud_bp.route("/home")
+def home():
+    return redirect(url_for("student_crud_bp.modify_admission"))
