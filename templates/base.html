@@ -188,6 +188,17 @@
                     </ul>
                 </div>
             </li>
+            <!-- COMMUNICATION (ADMIN ONLY) -->
+            <li>
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#communicationMenu">📢 Communication</a>
+                <div class="collapse" id="communicationMenu">
+                    <ul class="list-unstyled ms-3">
+                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#notice" target="contentFrame">📋 Notice Board</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#circular" target="contentFrame">📄 Circular</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#chat" target="contentFrame">💬 Chat Box</a></li>
+                    </ul>
+                </div>
+            </li>
             <!-- ADMIN ONLY -->
             <li>
                 <a class="btn btn-gradient-secondary w-100 mb-2 text-white" href="{{ url_for('create_user') }}"
