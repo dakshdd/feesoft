@@ -1,10 +1,9 @@
-# db.py
+
 import os
 from pymongo import MongoClient, errors
 
 LOCAL_URI = "mongodb://localhost:27017/"
 MONGO_URI = os.getenv("MONGO_URI", LOCAL_URI)
-print("MONGO_URI USED:", MONGO_URI)
 
 master_collection = None
 counters_collection = None
@@ -14,6 +13,8 @@ transport_collection = None
 tran_collection = None
 teachers_collection = None
 attendance_collection = None
+school_collection = None
+transaction_counters = None
 
 tran_col = None
 master_col = None
@@ -27,8 +28,10 @@ try:
     client.admin.command("ping")
     print("MongoDB Connected Successfully")
 
-    # SCHOOL DATABASE
-    school_db = client["school_db"]
+    # SINGLE SCHOOL DATABASE
+    school_db = client[
+        os.getenv("SCHOOL_DB", "school_db")
+    ]
 
     master_collection = school_db["master"]
     counters_collection = school_db["counters"]
@@ -38,16 +41,12 @@ try:
     teachers_collection = school_db["teachers"]
     attendance_collection = school_db["attendance"]
 
-    def get_school(school_id="SCHOOL001"):
-        return school_collection.find_one({"school_id": school_id})
+    # TRANSPORT COLLECTION
+    transport_collection = school_db["stand_name"]
 
-    # TRANSPORT DATABASE
-    transport_db = client["transport_db"]
-    transport_collection = transport_db["stand_name"]
-
-    # TRANSACTION DATABASE
-    tran_db = client["tran"]
-    tran_collection = tran_db["transactions"]
+    # TRANSACTION COLLECTIONS
+    tran_collection = school_db["transactions"]
+    transaction_counters = counters_collection
 
     # Aliases
     tran_col = tran_collection
@@ -59,9 +58,6 @@ try:
     tran = tran_collection
 
     # Transaction index
-    # IMPORTANT:
-    # Same student + same month can have multiple payments.
-    # Therefore this index MUST NOT be unique.
     try:
         tran_collection.create_index(
             [("adm_code", 1), ("month", 1)]
@@ -70,13 +66,17 @@ try:
     except Exception as e:
         print(f"Index creation skipped: {e}")
 
-    # Attendance: One student attendance per day
+    # Attendance index
     attendance_collection.create_index(
-        [("school_id", 1), ("date", 1), ("adm_code", 1)],
+        [
+            ("school_id", 1),
+            ("date", 1),
+            ("adm_code", 1)
+        ],
         unique=True
     )
 
-    # Teacher login username unique
+    # Teacher username index
     teachers_collection.create_index(
         "username",
         unique=True
@@ -87,3 +87,12 @@ except errors.ServerSelectionTimeoutError as e:
 
 except Exception as e:
     print(f"Unexpected MongoDB error: {e}")
+
+
+def get_school(school_id="SCHOOL001"):
+    if school_collection is None:
+        return {}
+
+    return school_collection.find_one(
+        {"school_id": school_id}
+    ) or {}
