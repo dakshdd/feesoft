@@ -149,6 +149,15 @@
                 <p>View student report cards</p>
             </a>
 
+            <a href="{{ url_for('school_communication.teacher_communication', kind='notice') }}" class="card">
+                <div class="icon">📢</div><h3>Notice Board</h3><p>View school notices</p>
+            </a>
+            <a href="{{ url_for('school_communication.teacher_communication', kind='circular') }}" class="card">
+                <div class="icon">📄</div><h3>Circular</h3><p>View school circulars</p>
+            </a>
+            <a href="{{ url_for('school_communication.teacher_communication', kind='chat') }}" class="card">
+                <div class="icon">💬</div><h3>Chat Box</h3><p>Communicate with parents</p>
+            </a>
         </div>
 
         <a href="{{ url_for('teacher_login_bp.teacher_logout') }}" class="logout">

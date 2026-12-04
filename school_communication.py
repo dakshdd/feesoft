@@ -53,3 +53,46 @@ def manage():
         db['school_messages'].update_many(dict(query,sender='parent',read=False),{'$set':{'read':True}})
     unread = {x['_id']:x['count'] for x in db['school_messages'].aggregate([{'$match':dict(scope,sender='parent',read=False)},{'$group':{'_id':'$student_id','count':{'$sum':1}}}])}
     return render_template('communication.html', students=students, selected=selected, announcements=announcements,messages=messages,csrf=token,unread=unread)
+
+
+@communication_bp.route('/teacher-communication/<kind>', methods=['GET', 'POST'])
+def teacher_communication(kind):
+    if session.get('role') != 'teacher' or not session.get('teacher_logged_in') or not session.get('user'):
+        abort(403)
+    if kind not in ('notice', 'circular', 'chat'):
+        abort(404)
+    school = session.get('school_id')
+    cls = str(session.get('teacher_class') or '').strip().casefold()
+    sec = str(session.get('teacher_section') or '').strip().casefold()
+    if not school or not cls or not sec:
+        abort(403)
+    db = master_collection.database
+    token = session.setdefault('communication_csrf', secrets.token_urlsafe(32))
+    students, announcements, messages = {}, [], []
+    selected = request.form.get('student', '') if request.method == 'POST' else request.args.get('student', '')
+    if kind == 'chat':
+        for student in master_collection.find({}, {'adm_code':1,'student_name':1,'school_id':1,'class':1,'class_id':1,'section':1,'sec':1,'sec_id':1}):
+            if school_id(student) != school:
+                continue
+            if str(student.get('class') or student.get('class_id') or '').strip().casefold() != cls:
+                continue
+            if str(student.get('section') or student.get('sec') or student.get('sec_id') or '').strip().casefold() != sec:
+                continue
+            students[str(student['_id'])] = student
+        if selected and selected not in students:
+            abort(403)
+        if request.method == 'POST':
+            if not hmac.compare_digest(token, request.form.get('csrf', '')):
+                abort(403)
+            body = clean(request.form.get('body'), 2000)
+            if not selected or not body:
+                abort(400)
+            db['school_messages'].insert_one(dict(school_id=school, student_id=selected, body=body, sender='school', teacher_user=session['user'], created=stamp(), read=False))
+            return redirect(url_for('school_communication.teacher_communication', kind='chat', student=selected))
+        if selected:
+            messages = list(db['school_messages'].find(dict(school_id=school, student_id=selected)).sort('created', -1).limit(200))[::-1]
+    else:
+        if request.method == 'POST':
+            abort(405)
+        announcements = [a for a in db['school_announcements'].find(dict(school_id=school, active=True, kind=kind)).sort('created', -1) if str(a.get('class') or '').strip().casefold() in ('', 'all', cls)][:200]
+    return render_template('teacher_communication.html', kind=kind, students=students, selected=selected, announcements=announcements, messages=messages, csrf=token)

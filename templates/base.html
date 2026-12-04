@@ -28,6 +28,38 @@
             font-size: 13px;
             opacity: .95;
         }
+
+        /* Uniform sidebar main menu buttons */
+        .sidebar > ul > li > a.btn {
+            display: block;
+            text-align: left;
+            padding: 9px 14px;
+            border-radius: 7px;
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 1.4;
+            transition: background-color .15s ease;
+        }
+        .sidebar > ul > li > a.btn-primary {
+            background: #0d6efd !important;
+            border: 1px solid #0d6efd !important;
+            color: #fff !important;
+        }
+        .sidebar > ul > li > a.btn-primary:hover,
+        .sidebar > ul > li > a.btn-primary[aria-expanded="true"] {
+            background: #0b5ed7 !important;
+        }
+        .sidebar > ul > li > a.dashboard-menu {
+            background: #0d9488 !important;
+            border-color: #0d9488 !important;
+            text-align: center;
+        }
+        .sidebar > ul > li > a.dashboard-menu:hover {
+            background: #0f766e !important;
+        }
+        .sidebar > ul > li > a.btn-danger {
+            text-align: center;
+        }
     </style>
 </head>
 
@@ -43,14 +75,14 @@
             {% if session.get('role') == 'admin' %}
 
             <li>
-                <a class="btn btn-primary w-100 mb-2 text-white" href="{{ url_for('dashboard') }}">
+                <a class="btn btn-primary dashboard-menu w-100 mb-2 text-white" href="{{ url_for('dashboard') }}">
                     🏠 Dashboard
                 </a>
             </li>
 
             <!-- ACCOUNTS -->
             <li>
-                <a class="btn btn-gradient-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
                     href="#accountsMenu">
                     💰 Accounts
                 </a>
@@ -77,7 +109,7 @@
 
             <!-- EXAMINATION -->
             <li>
-                <a class="btn btn-gradient-success w-100 mb-2 text-white" data-bs-toggle="collapse" href="#examMenu">
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#examMenu">
                     📅 Examination
                 </a>
 
@@ -95,7 +127,7 @@
 
             <!-- UTILS -->
             <li>
-                <a class="btn btn-gradient-warning w-100 mb-2 text-white" data-bs-toggle="collapse" href="#utilsMenu">
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#utilsMenu">
                     ⚙️ Utils
                 </a>
 
@@ -115,7 +147,7 @@
 
             <!-- ACADEMIC -->
             <li>
-                <a class="btn btn-gradient-info w-100 mb-2 text-white" data-bs-toggle="collapse" href="#academicMenu">
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#academicMenu">
                     📖 Attendance Entry
                 </a>
 
@@ -126,10 +158,10 @@
                         <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.admin_attendance') }}"
                                 target="contentFrame">📊 Student List</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.admin_attendance_report') }}"
-                                target="contentFrame">📈 Student Monthly Report</a></li>
+                                target="contentFrame">📈 Student Monthly</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='entry') }}" target="contentFrame">👨‍🏫 Staff Attendance</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='daily') }}" target="contentFrame">📋 Staff Daily Report</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='monthly') }}" target="contentFrame">📅 Staff Monthly Report</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='monthly') }}" target="contentFrame">📅 Staff Monthly</a></li>
                         <li><a class="nav-link text-white"
                                 href="{{ url_for('static', filename='images/SYLLAYBUS-1st.jpg') }}"
                                 target="contentFrame">📚 Syllabus</a></li>
@@ -141,7 +173,7 @@
 
             <!-- TRANSPORT -->
             <li>
-                <a class="btn btn-gradient-danger w-100 mb-2 text-white" data-bs-toggle="collapse"
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
                     href="#transportMenu">
                     🚍 Transport
                 </a>
@@ -157,7 +189,7 @@
 
             <!-- MANAGEMENT -->
             <li>
-                <a class="btn btn-gradient-secondary w-100 mb-2 text-white" data-bs-toggle="collapse"
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
                     href="#managementMenu">
                     👨‍💼 Management
                 </a>
@@ -201,14 +233,14 @@
             </li>
             <!-- ADMIN ONLY -->
             <li>
-                <a class="btn btn-gradient-secondary w-100 mb-2 text-white" href="{{ url_for('create_user') }}"
+                <a class="btn btn-primary w-100 mb-2 text-white" href="{{ url_for('create_user') }}"
                     target="contentFrame">
                     ➕ Create User
                 </a>
             </li>
 
             <li>
-                <a class="btn btn-gradient-warning w-100 mb-2 text-white" href="{{ url_for('reset_password') }}"
+                <a class="btn btn-primary w-100 mb-2 text-white" href="{{ url_for('reset_password') }}"
                     target="contentFrame">
                     🔑 Reset Password
                 </a>
@@ -218,7 +250,7 @@
             {% elif session.get('role') == 'clerk' %}
 
             <li>
-                <a class="btn btn-gradient-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
                     href="#clerkAccountsMenu">
                     💰 Accounts
                 </a>
@@ -292,20 +324,6 @@
 
     <!-- ================= CONTENT ================= -->
     <div class="content" style="margin-left:250px;padding:20px">
-
-        <div class="school-header">
-            <div class="school-name">
-                🏫 {{ school.school_name if school else "School Name" }}
-            </div>
-
-            <div class="school-info">
-                📍 {{ school.address if school else "" }}
-
-                {% if school and school.phone %}
-                &nbsp; | &nbsp; 📞 {{ school.phone }}
-                {% endif %}
-            </div>
-        </div>
 
         <div class="d-flex justify-content-end align-items-center mb-3">
             <span class="badge bg-primary fs-6">
