@@ -13,6 +13,7 @@ from fee_entry import (
     fee_entry_bp, MONTHS as FEE_MONTHS,
     month_detail, month_paid_map
 )
+from fee_reminder import fee_reminder_bp
 from classrpt import classrpt_bp
 from student_crud import student_crud_bp
 from dailyreport import dailyreport_bp
@@ -43,7 +44,7 @@ def restrict_clerk_access():
         allowed = ["dashboard", "logout", "login", "static"]
         blueprints = (
             "master_bp", "fee_entry_bp", "receipt_bp",
-            "studledg_bp", "dailyreport_bp", "defaulter_bp"
+            "studledg_bp", "dailyreport_bp", "defaulter_bp", "fee_reminder_bp"
         )
         endpoint = request.endpoint or ""
         if endpoint not in allowed and not endpoint.startswith(
@@ -160,6 +161,7 @@ def login():
             if role in ["admin", "clerk"]:
                 session["user"] = user.get("username", username)
                 session["role"] = role
+                session["school_id"] = user.get("school_id") or "SCHOOL001"
                 return redirect(url_for("dashboard"))
 
         return render_template("login.html", error="Invalid username or password.")
@@ -173,6 +175,31 @@ def dashboard():
         return redirect(url_for("login"))
     return render_template("base.html", role=session.get("role"), school=get_school())
 
+
+# ---------------- TODAY ATTENDANCE (read only) ----------------
+def dashboard_attendance(today):
+    school = session.get("school_id") or "SCHOOL001"
+    ids = [school, "SCH001"] if school == "SCHOOL001" else [school]
+    day = today.isoformat()
+    def summarize(roster, records, field):
+        aliases = {"P":"P", "PRESENT":"P", "A":"A", "ABSENT":"A", "L":"L", "LEAVE":"L", "HD":"HD", "HALF DAY":"HD", "H":"H", "HOLIDAY":"H"}
+        result = dict(total=len(roster), P=0, A=0, L=0, HD=0, H=0)
+        marked = {}
+        for row in records:
+            key = str(row.get(field, "")).strip()
+            status = aliases.get(str(row.get("status", "")).strip().upper())
+            if key in roster and status:
+                marked[key] = status
+        for status in marked.values():
+            result[status] += 1
+        result["unmarked"] = len(roster) - len(marked)
+        result["rate"] = round(100 * result["P"] / len(roster), 1) if roster else 0
+        return result
+    students = {str(r.get("adm_code", "")).strip() for r in master_collection.find({"$or":[{"school_id":{"$in":ids}},{"school_id":{"$exists":False}}]}, {"adm_code":1})} - {"", "None"}
+    staff = {str(r["_id"]) for r in teachers_collection.find({"school_id":{"$in":ids},"status":{"$ne":"Inactive"}}, {"joining_date":1}) if not r.get("joining_date") or str(r["joining_date"])[:10] <= day}
+    student_records = master_collection.database["attendance"].find({"school_id":school,"date":day})
+    staff_records = teachers_collection.database["staff_attendance"].find({"school_id":school,"date":day})
+    return summarize(students, student_records, "adm_code"), summarize(staff, staff_records, "staff_id")
 
 # ---------------- WELCOME ----------------
 @app.route("/welcome")
@@ -236,8 +263,12 @@ def home():
 
     classes, sections, selected_class, selected_section, fee_graph = get_class_section_fee_graph()
 
+    student_today, staff_today = dashboard_attendance(today) if session.get("role") == "admin" else (None, None)
+
     return render_template(
         "welcome.html",
+        student_today=student_today,
+        staff_today=staff_today,
         total_students=total_students,
         male_count=male_count,
         female_count=female_count,
@@ -352,6 +383,7 @@ def reset_password():
 
 
 # ---------------- BLUEPRINTS ----------------
+app.register_blueprint(fee_reminder_bp, url_prefix="/fee-reminder")
 app.register_blueprint(master_bp, url_prefix="/master")
 app.register_blueprint(fee_entry_bp, url_prefix="/fee")
 app.register_blueprint(feestru_bp, url_prefix="/structure")
@@ -370,6 +402,9 @@ app.register_blueprint(attendance_bp)
 app.register_blueprint(homework_bp)
 app.register_blueprint(teachers_staff_bp)
 app.register_blueprint(tc_issue_bp, url_prefix="/tc")
+
+from school_communication import communication_bp
+app.register_blueprint(communication_bp)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)

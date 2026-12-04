@@ -411,3 +411,71 @@ def monthly_attendance_data():
     )
 
     return jsonify(records)
+
+# Staff attendance: separate from student attendance.
+from db import teachers_collection
+from flask import abort, Response, flash
+from datetime import date as staff_date, timedelta, timezone
+import csv, io, secrets, hmac
+
+@attendance_bp.route('/staff-attendance/<mode>', methods=['GET', 'POST'])
+def staff_attendance(mode):
+    if not session.get('user') or session.get('role') != 'admin':
+        abort(403)
+    if mode not in ('entry', 'daily', 'monthly'):
+        abort(404)
+    school = session.get('school_id') or 'SCHOOL001'
+    # Legacy staff master uses SCH001 for this single-school installation.
+    ids = [school, 'SCH001'] if school == 'SCHOOL001' else [school]
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    day = request.values.get('date', today.isoformat())
+    month = request.values.get('month', today.strftime('%Y-%m'))
+    kind = request.values.get('type', '')
+    try:
+        d = staff_date.fromisoformat(day)
+        start = datetime.strptime(month, '%Y-%m').date()
+        if day != d.isoformat() or month != start.strftime('%Y-%m') or kind not in ('', 'Teacher', 'Staff'):
+            raise ValueError()
+    except ValueError:
+        abort(400)
+    end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    col = teachers_collection.database['staff_attendance']
+    people = list(teachers_collection.find({'school_id': {'$in': ids}}, {'name':1,'type':1,'status':1,'joining_date':1}).sort('name',1))
+    roster = {str(p['_id']): p for p in people if p.get('status') != 'Inactive' and (not p.get('joining_date') or p['joining_date'] <= day) and (not kind or p.get('type') == kind)}
+    statuses = {'P':'Present','A':'Absent','L':'Leave','HD':'Half Day','H':'Holiday'}
+    token = session.setdefault('staff_csrf', secrets.token_hex(32))
+    if request.method == 'POST':
+        if mode != 'entry' or not hmac.compare_digest(token, request.form.get('csrf','')) or d > today:
+            abort(400)
+        entries = {k[2:]:v for k,v in request.form.items() if k.startswith('s_') and v}
+        if any(k not in roster or v not in statuses for k,v in entries.items()):
+            abort(400)
+        col.create_index([('school_id',1),('date',1),('staff_id',1)], unique=True)
+        for k,v in entries.items():
+            p = roster[k]
+            col.update_one({'school_id':school,'date':day,'staff_id':k}, {'$set':{'name':p.get('name',''),'type':p.get('type',''),'status':v,'updated_by':session['user'],'updated_at':datetime.now(timezone.utc)}}, upsert=True)
+        flash(f'{len(entries)} staff attendance records saved.')
+        return redirect(url_for('attendance_bp.staff_attendance',mode=mode,date=day,type=kind))
+    query = {'school_id':school,'date':{'$gte':start.isoformat(),'$lt':end.isoformat()} if mode=='monthly' else day}
+    if kind: query['type']=kind
+    docs = list(col.find(query))
+    rows = {}
+    if mode != 'monthly':
+        rows = {k:dict(id=k,name=p.get('name',''),type=p.get('type',''),status='') for k,p in roster.items()}
+    else:
+        rows = {str(p['_id']):dict(id=str(p['_id']),name=p.get('name',''),type=p.get('type',''),**{s:0 for s in statuses}) for p in people if p.get('status')!='Inactive' and (not kind or p.get('type')==kind) and (not p.get('joining_date') or p['joining_date']<end.isoformat())}
+    for doc in docs:
+        k=doc['staff_id']; v=doc.get('status','')
+        if mode=='monthly':
+            r=rows.setdefault(k,dict(id=k,name=doc.get('name',''),type=doc.get('type',''),**{s:0 for s in statuses}))
+            if v in statuses: r[v]+=1
+        elif mode=='daily' or k in roster:
+            rows.setdefault(k,dict(id=k,name=doc.get('name',''),type=doc.get('type','')))['status']=v
+    rows=sorted(rows.values(),key=lambda r:r['name'].casefold())
+    if request.args.get('export')=='csv' and mode!='entry':
+        out=io.StringIO(); w=csv.writer(out)
+        w.writerow(['Name','Type',*statuses.values()] if mode=='monthly' else ['Name','Type','Status'])
+        def safe(x): return "'"+x if isinstance(x,str) and x.startswith(('=','+','-','@','\t','\r')) else x
+        for r in rows: w.writerow([safe(r['name']),safe(r['type']),*([r[s] for s in statuses] if mode=='monthly' else [statuses.get(r.get('status'),'Not marked')])])
+        return Response('\ufeff'+out.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename=staff-attendance.csv'})
+    return render_template('staff_attendance.html',mode=mode,day=day,month=month,kind=kind,rows=rows,statuses=statuses,token=token,today=today.isoformat())

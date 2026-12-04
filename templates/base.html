@@ -69,6 +69,8 @@
                                 target="contentFrame">📊 Daily Report</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('defaulter_bp.defaulter_report') }}"
                                 target="contentFrame">📉 Defaulter Report</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('fee_reminder_bp.index') }}"
+                                target="contentFrame">📲 Fee Reminder</a></li>
                     </ul>
                 </div>
             </li>
@@ -81,10 +83,12 @@
 
                 <div class="collapse" id="examMenu">
                     <ul class="list-unstyled ms-3">
-                        <li><a class="nav-link text-white" href="{{ url_for('marks_entry_bp.marks_home') }}"
-                                target="contentFrame">✍ Marks Entry</a></li>
+
                         <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.report_card_home') }}"
                                 target="contentFrame">📄 Report Card</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.examination_analysis', mode='consolidated') }}" target="contentFrame">📊 Class Result</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.examination_analysis', mode='merit') }}" target="contentFrame">🏆 Merit List</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.examination_analysis', mode='failed') }}" target="contentFrame">📋 Failed Students</a></li>
                     </ul>
                 </div>
             </li>
@@ -112,17 +116,20 @@
             <!-- ACADEMIC -->
             <li>
                 <a class="btn btn-gradient-info w-100 mb-2 text-white" data-bs-toggle="collapse" href="#academicMenu">
-                    📖 Academic
+                    📖 Attendance Entry
                 </a>
 
                 <div class="collapse" id="academicMenu">
                     <ul class="list-unstyled ms-3">
                         <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.attendance_entry') }}"
-                                target="contentFrame">📝 Attendance Entry</a></li>
+                                target="contentFrame">📝 Student Attendance</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.admin_attendance') }}"
-                                target="contentFrame">📊 Attendance List</a></li>
+                                target="contentFrame">📊 Student List</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.admin_attendance_report') }}"
-                                target="contentFrame">📈 Monthly Report</a></li>
+                                target="contentFrame">📈 Student Monthly Report</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='entry') }}" target="contentFrame">👨‍🏫 Staff Attendance</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='daily') }}" target="contentFrame">📋 Staff Daily Report</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='monthly') }}" target="contentFrame">📅 Staff Monthly Report</a></li>
                         <li><a class="nav-link text-white"
                                 href="{{ url_for('static', filename='images/SYLLAYBUS-1st.jpg') }}"
                                 target="contentFrame">📚 Syllabus</a></li>
@@ -143,7 +150,7 @@
                     <ul class="list-unstyled ms-3">
                         <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_home') }}"
                                 target="contentFrame">🚌 Transport Master</a></li>
-                        <li><a class="nav-link text-white" href="#" target="contentFrame">📊 Transport Report</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_report') }}" target="contentFrame">📊 Transport Report</a></li>
                     </ul>
                 </div>
             </li>
@@ -159,7 +166,7 @@
                     <ul class="list-unstyled ms-3">
 
                         <li>
-                            <a class="nav-link text-white" href="{{ url_for('teachers_staff_bp.teachers_staff') }}">
+                            <a class="nav-link text-white" href="{{ url_for('teachers_staff_bp.teachers_staff') }}" target="contentFrame">
                                 👨‍🏫 Teachers & Staff
                             </a>
                         </li>

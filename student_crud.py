@@ -1,3 +1,4 @@
+from transport_schedule import transport_total
 
 import os
 import json
@@ -95,7 +96,7 @@ def calculate_fees(data):
         + annual
         + tuition * 12
         + other_annual
-        + transport * 10.5
+        + transport_total(data)
         - discount
     )
 
@@ -446,7 +447,7 @@ function calculateTotal(){
         val("science")*12 +
         val("computer")*12 +
         val("kgarten")*12 +
-        val("transport_charges")*10.5 -
+        ({{ scheduled_transport|tojson }} !== null ? {{ scheduled_transport|tojson }} : val("transport_charges")*10.5) -
         val("discount");
 
     let paid=val("paid_fee");
@@ -508,6 +509,7 @@ def modify_admission():
     return render_template_string(
         PAGE,
         student=student,
+        scheduled_transport=transport_total(student) if student and isinstance(student.get("transport_monthly_rates"), dict) else None,
         adm_code=adm_code,
         message=message,
         classes=get_classes(),
@@ -577,6 +579,12 @@ def update_admission():
         if field in request.form:
             update[field] = number(request.form.get(field))
 
+    if isinstance(old.get("transport_monthly_rates"), dict):
+        for key in ("transport_charges", "transport_stand", "bus_no"):
+            if key in update and str(update[key]) != str(old.get(key, "")):
+                if key == "transport_charges" and number(update[key]) == number(old.get(key)):
+                    continue
+                return "Use Transport Management for effective-month changes.", 400
     # Preserve existing payment amount and payment history.
     fee_data = dict(old)
     fee_data.update(update)

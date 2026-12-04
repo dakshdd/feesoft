@@ -198,14 +198,16 @@
 
         <label><b>Exam</b></label>
 
-        <select id="exam">
+        <select id="exam" required>
+            <option value="">Select Examination</option>
             {% for e in exams %}
             <option value="{{ e }}">{{ e }}</option>
             {% endfor %}
         </select>
 
+        {% if not exams %}<p class="info">No saved examinations found for these students. Check class, section and school ID.</p>{% endif %}
         <div class="actions">
-            <button class="btn print" onclick="printAll()">🖨️ Print All</button>
+            <button class="btn print" onclick="printAll()" {% if not exams %}disabled{% endif %}>🖨️ Print All</button>
         </div>
 
         <table>
@@ -223,7 +225,7 @@
                 <td>{{ s.get("class","") }} - {{ s.get("sec","") }}</td>
                 <td>
                     <a class="btn" href="{{ url_for('report_card_bp.view_report_card',adm_code=s.get('adm_code')) }}"
-                        onclick="this.href+='?exam='+encodeURIComponent(document.getElementById('exam').value)">
+                        onclick="return viewCard(event, this)">
                         📄 View
                     </a>
                 </td>
@@ -252,6 +254,15 @@
     </div>
 
     <script>
+        function viewCard(event, link) {
+            event.preventDefault();
+            const exam = document.getElementById("exam").value;
+            if (!exam) { alert("Please select exam"); return false; }
+            const url = new URL(link.href, location.href);
+            url.searchParams.set("exam", exam);
+            location.href = url.href;
+            return false;
+        }
         function printAll() {
             let e = document.getElementById("exam").value;
             if (!e) { alert("Please select exam"); return }

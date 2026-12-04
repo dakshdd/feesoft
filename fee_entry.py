@@ -1,3 +1,4 @@
+from transport_schedule import transport_due
 from flask import Blueprint, render_template, render_template_string, request, redirect, url_for, session, flash, jsonify
 import os
 import re
@@ -38,11 +39,7 @@ def active_transactions(adm):
 
 
 def month_detail(s, m):
-    tr = money(s.get("transport_charges"))
-    if m == "May":
-        tr /= 2
-    elif m == "June":
-        tr = 0
+    tr = transport_due(s, m)
     d = {"admission_fee": money(s.get("admission_fee")) if m == "April" else 0,
          "annual_fee": money(s.get("annual_fee")) if m == "April" else 0,
          "tuition_fee": money(s.get("tuition_fee")), "transport_fee": round(tr, 2),
