@@ -406,5 +406,8 @@ app.register_blueprint(tc_issue_bp, url_prefix="/tc")
 from school_communication import communication_bp
 app.register_blueprint(communication_bp)
 
+from ai_assistant import register_ai
+register_ai(app, dashboard_attendance)
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)

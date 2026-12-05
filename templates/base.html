@@ -364,6 +364,32 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
+
+{% if session.get('role') == 'admin' %}
+<style>
+#feeAiToggle{position:fixed;bottom:20px;right:20px;z-index:1050;border-radius:30px;box-shadow:0 4px 16px #0003}
+#feeAiPanel{position:fixed;bottom:75px;right:20px;width:min(390px,calc(100vw - 40px));z-index:1051;background:white;border-radius:14px;box-shadow:0 8px 35px #0004;overflow:hidden}
+#feeAiLog{height:260px;max-height:35vh;overflow:auto;padding:12px;background:#f3f6fb;white-space:pre-wrap;overflow-wrap:anywhere}
+#feeAiLog div{padding:9px;margin-bottom:8px;border-radius:8px;background:white}
+</style>
+<button id="feeAiToggle" class="btn btn-primary" type="button" aria-expanded="false">🤖 FeeSoft AI</button>
+<section id="feeAiPanel" hidden aria-label="FeeSoft assistant">
+<div class="bg-primary text-white p-3 d-flex justify-content-between"><strong>FeeSoft AI Assistant</strong><button id="feeAiClose" type="button" class="btn-close btn-close-white" aria-label="Close"></button></div>
+<div class="p-2 small text-secondary">School data · Read only / Gemini drafting</div>
+<div id="feeAiLog" aria-live="polite"><div>Welcome! Choose School Data or AI Draft. Never enter student names, Aadhaar, phone numbers or other personal details in AI Draft.</div></div>
+<div class="p-2"><select id="feeAiMode" class="form-select form-select-sm" aria-label="Assistant mode"><option value="data">School Data (local)</option><option value="draft">AI Draft (external Gemini)</option></select></div><div class="p-2 d-flex flex-wrap gap-1" id="feeAiQuick">
+<button type="button" class="btn btn-outline-primary btn-sm">Today fee collection</button><button type="button" class="btn btn-outline-primary btn-sm">Total students</button><button type="button" class="btn btn-outline-primary btn-sm">Class-wise strength</button><button type="button" class="btn btn-outline-primary btn-sm">Total staff</button><button type="button" class="btn btn-outline-primary btn-sm">Student attendance</button><button type="button" class="btn btn-outline-primary btn-sm">Staff attendance</button>
+</div><form id="feeAiForm" class="p-2 d-flex gap-2"><input id="feeAiInput" class="form-control" maxlength="300" required placeholder="Ask a question..." aria-label="Question"><button class="btn btn-primary" type="submit">Send</button></form></section>
+<script>
+(()=>{const panel=document.getElementById('feeAiPanel'), toggle=document.getElementById('feeAiToggle'), input=document.getElementById('feeAiInput'), log=document.getElementById('feeAiLog');let busy=false;
+function show(open){panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));if(open)input.focus();}
+toggle.onclick=()=>show(panel.hidden);document.getElementById('feeAiClose').onclick=()=>show(false);
+function add(text){const d=document.createElement('div');d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
+async function ask(q,mode=document.getElementById('feeAiMode').value){if(busy||!q.trim())return;busy=true;add('You: '+q);const reply=add('Loading...');try{const r=await fetch({{ url_for('ai_bp.ask')|tojson }},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,mode:mode})});const data=await r.json();reply.textContent=data.answer||'Unable to retrieve data.';}catch(e){reply.textContent='Unable to connect. Please log in again or retry.';}finally{busy=false;log.scrollTop=log.scrollHeight;}}
+document.getElementById('feeAiForm').onsubmit=e=>{e.preventDefault();if(busy)return;ask(input.value);input.value='';};document.getElementById('feeAiQuick').onclick=e=>{if(e.target.tagName==='BUTTON')ask(e.target.textContent,'data');};})();
+</script>
+{% endif %}
+
 </body>
 
 </html>
