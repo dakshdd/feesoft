@@ -8,6 +8,9 @@ from pymongo import ASCENDING, ReturnDocument
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash
 from db import master_collection, counters_collection, transport_collection, tran_collection, school_collection
+from flask import session, abort
+from student_photo_store import save_photo, photo_response
+photos = master_collection.database["students_photos"]
 master_bp = Blueprint("master_bp", __name__)
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "dev-secret")
@@ -367,18 +370,10 @@ def save_master():
     photo_path = None
     photo = request.files.get("photo")
     if photo and photo.filename:
-        ext = os.path.splitext(
-            secure_filename(photo.filename)
-        )[1].lower()
-        if ext not in [".jpg", ".jpeg", ".png", ".webp", ".gif"]:
-            ext = ".jpg"
-        filename = f"{adm_code}{ext}"
-        path = os.path.join(
-            app.config["UPLOAD_FOLDER"],
-            filename
-        )
-        photo.save(path)
-        photo_path = f"uploads/{filename}"
+        try:
+            photo_path = save_photo(photos, photo, adm_code)
+        except ValueError as exc:
+            return str(exc), 400
 
     def num(x):
         try:
@@ -523,7 +518,9 @@ def admission_detail(adm_code):
     school = get_school()
     password = request.args.get("password", "")
     photo_url = None
-    if student.get("photo"):
+    if str(student.get("photo") or "").startswith("mongodb:"):
+        photo_url = url_for("master_bp.student_photo", adm_code=adm_code)
+    elif student.get("photo"):
         photo_url = url_for(
             "static",
             filename=student["photo"]
@@ -699,5 +696,11 @@ def get_school():
     except:
         return {}
 
+
+@master_bp.route("/photo/<adm_code>")
+def student_photo(adm_code):
+    if not session.get("user") or session.get("role") not in ("admin", "clerk"):
+        abort(403)
+    return photo_response(photos, adm_code)
 
 app.register_blueprint(master_bp)

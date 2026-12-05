@@ -1,15 +1,12 @@
-import os
 from flask import Blueprint, request, render_template_string
-from pymongo import MongoClient
+from bson import ObjectId
+from bson.errors import InvalidId
 
 # ------------------ Blueprint Setup ------------------
 transport_bp = Blueprint("transport_bp", __name__)
 
 # ✅ MongoDB connection
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
-client = MongoClient(MONGO_URI)
-db = client["transport_db"]
-stand_collection = db["stand_name"]
+from db import transport_collection as stand_collection
 # ------------------ HTML Template ------------------
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -47,11 +44,15 @@ HTML_TEMPLATE = """
 
         <h3>📋 All Transport Records</h3>
         <table>
-            <tr><th>Stand</th><th>Charges</th></tr>
+            <tr><th>Stand</th><th>Charges</th><th>Action</th></tr>
             {% for rec in records %}
             <tr>
-                <td>{{ rec.stand }}</td>
-                <td>{{ rec.charges }}</td>
+                <td><input form="edit-{{ rec._id }}" name="stand" value="{{ rec.stand }}" required></td>
+                <td><input form="edit-{{ rec._id }}" name="charges" type="number" min="0" step="1" value="{{ rec.charges }}" required></td>
+                <td><form id="edit-{{ rec._id }}" method="POST" style="margin:0">
+                    <input type="hidden" name="record_id" value="{{ rec._id }}">
+                    <button type="submit" style="margin:0">Update</button>
+                </form></td>
             </tr>
             {% endfor %}
         </table>
@@ -66,13 +67,28 @@ HTML_TEMPLATE = """
 @transport_bp.route("/", methods=["GET", "POST"])
 def transport_home():
     if request.method == "POST":
-        stand = request.form.get("stand")
-        charges = request.form.get("charges")
-        if stand and charges:
-            stand_collection.insert_one(
-                {"stand": stand, "charges": int(charges)})
+        stand = request.form.get("stand", "").strip()
+        try:
+            charges = int(request.form.get("charges", ""))
+            if not stand or charges < 0:
+                raise ValueError()
+        except (ValueError, TypeError):
+            return "Enter a valid stand and non-negative whole-number charges", 400
+        record_id = request.form.get("record_id")
+        if record_id:
+            try:
+                result = stand_collection.update_one(
+                    {"_id": ObjectId(record_id)},
+                    {"$set": {"stand": stand, "charges": charges}})
+            except InvalidId:
+                return "Invalid transport record", 400
+            if not result.matched_count:
+                return "Transport record not found", 404
+        else:
+            stand_collection.insert_one({"stand": stand, "charges": charges})
+        return redirect(url_for("transport_bp.transport_home"))
 
-    records = list(stand_collection.find({}, {"_id": 0}))
+    records = list(stand_collection.find())
     return render_template_string(HTML_TEMPLATE, records=records)
 
 # Effective-month transport changes; no receipt documents are modified.

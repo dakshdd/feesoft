@@ -10,6 +10,8 @@ from werkzeug.utils import secure_filename
 from datetime import datetime
 from flask import Blueprint, request, redirect, url_for, render_template_string, current_app
 from db import master_collection
+from student_photo_store import save_photo
+photos = master_collection.database["students_photos"]
 
 # ---------------- OPTIONAL DB COLLECTIONS ----------------
 try:
@@ -41,31 +43,14 @@ MONTHLY_FIELDS = [
 
 def student_photo_url(student):
     raw = str((student or {}).get("photo") or "").replace("\\", "/")
+    if raw.startswith("mongodb:"):
+        return url_for("master_bp.student_photo", adm_code=student["adm_code"])
     name = secure_filename(raw.rsplit("/", 1)[-1])
     return url_for("static", filename="uploads/" + name) if name else None
 
 
 def save_student_photo(upload, adm_code):
-    raw = upload.stream.read(5 * 1024 * 1024 + 1)
-    if len(raw) > 5 * 1024 * 1024:
-        raise ValueError("Photo must be 5 MB or smaller.")
-    try:
-        with Image.open(BytesIO(raw)) as image:
-            if image.format not in ("JPEG", "PNG", "WEBP") or image.width * image.height > 20000000:
-                raise ValueError("Invalid image format or dimensions.")
-            image = ImageOps.exif_transpose(image).convert("RGB")
-            image.thumbnail((1200, 1200))
-            output = BytesIO()
-            image.save(output, format="JPEG", quality=90)
-    except Exception as exc:
-        raise ValueError("Please upload a valid JPG, PNG or WEBP image.") from exc
-    folder = os.path.join(current_app.static_folder, "uploads")
-    os.makedirs(folder, exist_ok=True)
-    filename = secure_filename(adm_code) + "_" + uuid.uuid4().hex + ".jpg"
-    path = os.path.join(folder, filename)
-    with open(path, "xb") as f:
-        f.write(output.getvalue())
-    return "uploads/" + filename
+    return save_photo(photos, upload, adm_code)
 
 
 def number(value):
@@ -94,11 +79,19 @@ def get_transport_stands():
         if transport_collection is not None:
             return sorted([
                 str(x) for x in
-                transport_collection.distinct("stand_name") if x
+                transport_collection.distinct("stand") if x
             ])
     except Exception:
         pass
     return []
+
+
+def get_transport_rates():
+    if transport_collection is None:
+        return {}
+    return {str(r["stand"]): number(r.get("charges"))
+            for r in transport_collection.find({}, {"stand": 1, "charges": 1})
+            if r.get("stand")}
 
 
 def find_student(adm_code):
@@ -359,12 +352,12 @@ value="{{student.get('student_name','')}}">
 </div>
 
 <h3>3. Transport Details</h3>
-{% if scheduled_transport is not none %}<div class="info">Use Transport Management for effective-month changes.</div>{% endif %}
+{% if scheduled_transport is not none %}<div class="info">Use <a href="{{url_for('transport_bp.student_transport', adm_code=student.get('adm_code'))}}">Transport Management</a> for effective-month changes.</div>{% endif %}
 <div class="grid">
 
 <div>
 <label>Transport Stand</label>
-<select name="transport_stand" {% if scheduled_transport is not none %}disabled{% endif %}>
+<select name="transport_stand" id="transport_stand" {% if scheduled_transport is not none %}disabled{% endif %}>
 <option value="NIL">NIL</option>
 {% for x in stands %}
 <option value="{{x}}" {% if student.get('transport_stand')==x %}selected{% endif %}>{{x}}</option>
@@ -374,13 +367,13 @@ value="{{student.get('student_name','')}}">
 
 <div>
 <label>Monthly Transport Charges</label>
-<input type="number" step="0.01" name="transport_charges" {% if scheduled_transport is not none %}readonly{% endif %}
+<input type="number" step="0.01" name="transport_charges" id="transport_charges" min="0" {% if scheduled_transport is not none %}disabled{% endif %}
 value="{{student.get('transport_charges',0)}}">
 </div>
 
 <div>
 <label>Bus Number</label>
-<input name="bus_no" {% if scheduled_transport is not none %}readonly{% endif %} value="{{student.get('bus_no','')}}">
+<input name="bus_no" {% if scheduled_transport is not none %}disabled{% endif %} value="{{student.get('bus_no',student.get('bus_number',''))}}">
 </div>
 
 </div>
@@ -491,6 +484,17 @@ if (photoInput) {
     remove.addEventListener("change", () => { if (remove.checked) photoInput.value = ""; refreshPhoto(); });
 }
 const FEE_DATA = {{fee_rates|tojson}};
+const TRANSPORT_RATES = {{transport_rates|tojson}};
+const transportStand = document.getElementById("transport_stand");
+if (transportStand && !transportStand.disabled) {
+    transportStand.addEventListener("change", function(){
+        const charges = document.getElementById("transport_charges");
+        if (this.value === "NIL") charges.value = 0;
+        else if (Object.prototype.hasOwnProperty.call(TRANSPORT_RATES, this.value))
+            charges.value = TRANSPORT_RATES[this.value];
+        calculateTotal();
+    });
+}
 
 function val(name){
     let el=document.querySelector('[name="'+name+'"]');
@@ -580,6 +584,7 @@ def modify_admission():
         message=message,
         classes=list(dict.fromkeys(get_classes() + ([student.get("class")] if student and student.get("class") else []))),
         fee_rates=get_fee_data(),
+        transport_rates=get_transport_rates(),
         sections=SECTIONS,
         categories=CATEGORIES,
         genders=GENDERS,
@@ -667,6 +672,13 @@ def update_admission():
                 if key == "transport_charges" and number(update[key]) == number(old.get(key)):
                     continue
                 return "Use Transport Management for effective-month changes.", 400
+    if not isinstance(old.get("transport_monthly_rates"), dict):
+        if update.get("transport_stand") == "NIL":
+            update["transport_charges"] = 0
+        if "bus_no" in update:
+            update["bus_number"] = update["bus_no"]
+        if "transport_charges" in update:
+            update["transport_total"] = round(update["transport_charges"] * 10.5, 2)
     # Preserve existing payment amount and payment history.
     fee_data = dict(old)
     fee_data.update(update)
@@ -691,6 +703,8 @@ def update_admission():
         {"$set": update}
     )
 
+    if update.get("photo", "unchanged") is None:
+        photos.delete_one({"_id": adm_code})
     return redirect(
         url_for("student_crud_bp.modify_admission", adm_code=adm_code, updated=1)
     )
