@@ -166,6 +166,12 @@
         grid-template-columns: 1fr
       }
     }
+    .student-info { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+    .student-info-text { flex:1; min-width:0; overflow-wrap:anywhere; }
+    .student-photo { flex:0 0 104px; text-align:center; }
+    .student-photo img, .photo-placeholder { width:100px; height:120px; border:1px solid #cbd5e1; border-radius:8px; background:#e2e8f0; object-fit:cover; }
+    .photo-placeholder { display:grid; place-items:center; font-size:36px; }
+    .student-photo [hidden] { display:none !important; }
   </style>
 </head>
 
@@ -209,7 +215,7 @@
   <script>
     window.FEE_URLS = { autocomplete: "{{url_for('fee_entry_bp.autocomplete')}}", details: "{{url_for('fee_entry_bp.student_details')}}", monthTotal: "{{url_for('fee_entry_bp.month_total')}}", months: "{{url_for('fee_entry_bp.all_months')}}", pay: "{{url_for('fee_entry_bp.api_pay')}}" };
   </script>
-  <script src="{{url_for('static',filename='fee_entry.js')}}"></script>
+  <script src="{{url_for('static',filename='fee_entry.js', v='photo1')}}"></script>
 </body>
 
 </html>

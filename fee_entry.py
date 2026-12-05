@@ -350,6 +350,16 @@ def autocomplete():
     return jsonify([{"student_name": x.get("student_name", ""), "adm_code": x.get("adm_code", ""), "class": x.get("class", ""), "section": x.get("section", x.get("sec", "")), "father_name": x.get("father_name", "")} for x in cur])
 
 
+def student_photo_url(student):
+    photo = str(student.get("photo") or "").strip().replace("\\", "/")
+    filename = photo.rsplit("/", 1)[-1]
+    if not filename or filename in (".", ".."):
+        return ""
+    if os.path.splitext(filename)[1].lower() not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+        return ""
+    return url_for("static", filename="uploads/" + filename)
+
+
 @fee_entry_bp.route("/details")
 def student_details():
     adm = request.args.get("adm_code", "").strip()
@@ -359,7 +369,7 @@ def student_details():
     summary = recalculate_student(adm) or {}
     s = master_col.find_one({"adm_code": adm}) or s
     p = month_paid_map(adm, s)
-    return jsonify({"adm_code": adm, "student_name": s.get("student_name", ""), "class": s.get("class", ""), "section": s.get("section", s.get("sec", "")), "father_name": s.get("father_name", ""), "total_fee": money(s.get("total_fee")), "paid_fee": money(summary.get("paid_fee", s.get("paid_fee", 0))), "balance_fee": money(summary.get("balance_fee", s.get("balance_fee", s.get("total_fee", 0)))), "paid_months": list(paid_months(adm, s, p)), "months": MONTHS})
+    return jsonify({"adm_code": adm, "photo_url": student_photo_url(s), "student_name": s.get("student_name", ""), "class": s.get("class", ""), "section": s.get("section", s.get("sec", "")), "father_name": s.get("father_name", ""), "total_fee": money(s.get("total_fee")), "paid_fee": money(summary.get("paid_fee", s.get("paid_fee", 0))), "balance_fee": money(summary.get("balance_fee", s.get("balance_fee", s.get("total_fee", 0)))), "paid_months": list(paid_months(adm, s, p)), "months": MONTHS})
 
 
 @fee_entry_bp.route("/months")
@@ -458,7 +468,7 @@ def api_details(adm_code):
     summary = recalculate_student(adm_code) or {}
     s = master_col.find_one({"adm_code": adm_code}) or s
     p = month_paid_map(adm_code, s)
-    return jsonify({"adm_code": adm_code, "student_name": s.get("student_name", ""), "class": s.get("class", ""), "section": s.get("section", s.get("sec", "")), "father_name": s.get("father_name", ""), "total_fee": money(s.get("total_fee")), "paid_fee": summary["paid_fee"], "balance_fee": summary["balance_fee"], "paid_months": list(paid_months(adm_code, s, p)), "months": MONTHS, "head_paid": {h: money(s.get(f"{h}_paid", 0)) for h in HEADS}})
+    return jsonify({"adm_code": adm_code, "photo_url": student_photo_url(s), "student_name": s.get("student_name", ""), "class": s.get("class", ""), "section": s.get("section", s.get("sec", "")), "father_name": s.get("father_name", ""), "total_fee": money(s.get("total_fee")), "paid_fee": summary["paid_fee"], "balance_fee": summary["balance_fee"], "paid_months": list(paid_months(adm_code, s, p)), "months": MONTHS, "head_paid": {h: money(s.get(f"{h}_paid", 0)) for h in HEADS}})
 
 
 @fee_entry_bp.route("/api/month_total")

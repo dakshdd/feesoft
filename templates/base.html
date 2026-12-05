@@ -30,7 +30,7 @@
         }
 
         /* Uniform sidebar main menu buttons */
-        .sidebar > ul > li > a.btn {
+        .sidebar>ul>li>a.btn {
             display: block;
             text-align: left;
             padding: 9px 14px;
@@ -40,24 +40,29 @@
             line-height: 1.4;
             transition: background-color .15s ease;
         }
-        .sidebar > ul > li > a.btn-primary {
+
+        .sidebar>ul>li>a.btn-primary {
             background: #0d6efd !important;
             border: 1px solid #0d6efd !important;
             color: #fff !important;
         }
-        .sidebar > ul > li > a.btn-primary:hover,
-        .sidebar > ul > li > a.btn-primary[aria-expanded="true"] {
+
+        .sidebar>ul>li>a.btn-primary:hover,
+        .sidebar>ul>li>a.btn-primary[aria-expanded="true"] {
             background: #0b5ed7 !important;
         }
-        .sidebar > ul > li > a.dashboard-menu {
+
+        .sidebar>ul>li>a.dashboard-menu {
             background: #0d9488 !important;
             border-color: #0d9488 !important;
             text-align: center;
         }
-        .sidebar > ul > li > a.dashboard-menu:hover {
+
+        .sidebar>ul>li>a.dashboard-menu:hover {
             background: #0f766e !important;
         }
-        .sidebar > ul > li > a.btn-danger {
+
+        .sidebar>ul>li>a.btn-danger {
             text-align: center;
         }
     </style>
@@ -82,8 +87,7 @@
 
             <!-- ACCOUNTS -->
             <li>
-                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
-                    href="#accountsMenu">
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#accountsMenu">
                     💰 Accounts
                 </a>
 
@@ -118,9 +122,15 @@
 
                         <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.report_card_home') }}"
                                 target="contentFrame">📄 Report Card</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.examination_analysis', mode='consolidated') }}" target="contentFrame">📊 Class Result</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.examination_analysis', mode='merit') }}" target="contentFrame">🏆 Merit List</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.examination_analysis', mode='failed') }}" target="contentFrame">📋 Failed Students</a></li>
+                        <li><a class="nav-link text-white"
+                                href="{{ url_for('report_card_bp.examination_analysis', mode='consolidated') }}"
+                                target="contentFrame">📊 Class Result</a></li>
+                        <li><a class="nav-link text-white"
+                                href="{{ url_for('report_card_bp.examination_analysis', mode='merit') }}"
+                                target="contentFrame">🏆 Merit List</a></li>
+                        <li><a class="nav-link text-white"
+                                href="{{ url_for('report_card_bp.examination_analysis', mode='failed') }}"
+                                target="contentFrame">📋 Failed Students</a></li>
                     </ul>
                 </div>
             </li>
@@ -159,22 +169,22 @@
                                 target="contentFrame">📊 Student List</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.admin_attendance_report') }}"
                                 target="contentFrame">📈 Student Monthly</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='entry') }}" target="contentFrame">👨‍🏫 Staff Attendance</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='daily') }}" target="contentFrame">📋 Staff Daily Report</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('attendance_bp.staff_attendance', mode='monthly') }}" target="contentFrame">📅 Staff Monthly</a></li>
                         <li><a class="nav-link text-white"
-                                href="{{ url_for('static', filename='images/SYLLAYBUS-1st.jpg') }}"
-                                target="contentFrame">📚 Syllabus</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('homework_bp.homework_home') }}"
-                                target="contentFrame">📝 Homework</a></li>
+                                href="{{ url_for('attendance_bp.staff_attendance', mode='entry') }}"
+                                target="contentFrame">👨‍🏫 Staff Attendance</a></li>
+                        <li><a class="nav-link text-white"
+                                href="{{ url_for('attendance_bp.staff_attendance', mode='daily') }}"
+                                target="contentFrame">📋 Staff Daily Report</a></li>
+                        <li><a class="nav-link text-white"
+                                href="{{ url_for('attendance_bp.staff_attendance', mode='monthly') }}"
+                                target="contentFrame">📅 Staff Monthly</a></li>
                     </ul>
                 </div>
             </li>
 
             <!-- TRANSPORT -->
             <li>
-                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
-                    href="#transportMenu">
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#transportMenu">
                     🚍 Transport
                 </a>
 
@@ -182,23 +192,26 @@
                     <ul class="list-unstyled ms-3">
                         <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_home') }}"
                                 target="contentFrame">🚌 Transport Master</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_report') }}" target="contentFrame">📊 Transport Report</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_report') }}"
+                                target="contentFrame">📊 Transport Report</a></li>
                     </ul>
                 </div>
             </li>
 
             <!-- MANAGEMENT -->
             <li>
-                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
-                    href="#managementMenu">
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#managementMenu">
                     👨‍💼 Management
                 </a>
 
                 <div class="collapse" id="managementMenu">
                     <ul class="list-unstyled ms-3">
 
+
+
                         <li>
-                            <a class="nav-link text-white" href="{{ url_for('teachers_staff_bp.teachers_staff') }}" target="contentFrame">
+                            <a class="nav-link text-white" href="{{ url_for('teachers_staff_bp.teachers_staff') }}"
+                                target="contentFrame">
                                 👨‍🏫 Teachers & Staff
                             </a>
                         </li>
@@ -222,12 +235,24 @@
             </li>
             <!-- COMMUNICATION (ADMIN ONLY) -->
             <li>
-                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#communicationMenu">📢 Communication</a>
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#communicationMenu">📢
+                    Communication</a>
                 <div class="collapse" id="communicationMenu">
                     <ul class="list-unstyled ms-3">
-                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#notice" target="contentFrame">📋 Notice Board</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#circular" target="contentFrame">📄 Circular</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#chat" target="contentFrame">💬 Chat Box</a></li>
+                        <li>
+                            <a class="nav-link text-white" href="{{ url_for('static', filename='images/CGL.PDF') }}"
+                                target="contentFrame">
+                                📚 Syllabus
+                            </a>
+                        </li>
+                        <li><a class="nav-link text-white" href="{{ url_for('homework_bp.homework_home') }}"
+                                target="contentFrame">📝 Homework</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#notice"
+                                target="contentFrame">📋 Notice Board</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#circular"
+                                target="contentFrame">📄 Circular</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#chat"
+                                target="contentFrame">💬 Chat Box</a></li>
                     </ul>
                 </div>
             </li>
@@ -250,8 +275,7 @@
             {% elif session.get('role') == 'clerk' %}
 
             <li>
-                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse"
-                    href="#clerkAccountsMenu">
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#clerkAccountsMenu">
                     💰 Accounts
                 </a>
 

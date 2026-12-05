@@ -2,8 +2,13 @@ from transport_schedule import transport_total
 
 import os
 import json
+import math
+import uuid
+from io import BytesIO
+from PIL import Image, ImageOps
+from werkzeug.utils import secure_filename
 from datetime import datetime
-from flask import Blueprint, request, redirect, url_for, render_template_string
+from flask import Blueprint, request, redirect, url_for, render_template_string, current_app
 from db import master_collection
 
 # ---------------- OPTIONAL DB COLLECTIONS ----------------
@@ -34,9 +39,39 @@ MONTHLY_FIELDS = [
 # ---------------- HELPERS ----------------
 
 
+def student_photo_url(student):
+    raw = str((student or {}).get("photo") or "").replace("\\", "/")
+    name = secure_filename(raw.rsplit("/", 1)[-1])
+    return url_for("static", filename="uploads/" + name) if name else None
+
+
+def save_student_photo(upload, adm_code):
+    raw = upload.stream.read(5 * 1024 * 1024 + 1)
+    if len(raw) > 5 * 1024 * 1024:
+        raise ValueError("Photo must be 5 MB or smaller.")
+    try:
+        with Image.open(BytesIO(raw)) as image:
+            if image.format not in ("JPEG", "PNG", "WEBP") or image.width * image.height > 20000000:
+                raise ValueError("Invalid image format or dimensions.")
+            image = ImageOps.exif_transpose(image).convert("RGB")
+            image.thumbnail((1200, 1200))
+            output = BytesIO()
+            image.save(output, format="JPEG", quality=90)
+    except Exception as exc:
+        raise ValueError("Please upload a valid JPG, PNG or WEBP image.") from exc
+    folder = os.path.join(current_app.static_folder, "uploads")
+    os.makedirs(folder, exist_ok=True)
+    filename = secure_filename(adm_code) + "_" + uuid.uuid4().hex + ".jpg"
+    path = os.path.join(folder, filename)
+    with open(path, "xb") as f:
+        f.write(output.getvalue())
+    return "uploads/" + filename
+
+
 def number(value):
     try:
-        return float(str(value or 0).replace(",", "").strip())
+        result = float(str(value or 0).replace(",", "").strip())
+        return result if math.isfinite(result) else 0.0
     except (ValueError, TypeError):
         return 0.0
 
@@ -73,9 +108,9 @@ def find_student(adm_code):
 
 
 def calculate_fees(data):
-    admission = number(data.get("admission"))
-    annual = number(data.get("annual"))
-    tuition = number(data.get("tuition"))
+    admission = number(data.get("admission", data.get("admission_fee", 0)))
+    annual = number(data.get("annual", data.get("annual_fee", 0)))
+    tuition = number(data.get("tuition", data.get("tuition_fee", 0)))
 
     # These five heads are stored as annual amounts in MongoDB.
     other_annual = sum(
@@ -187,13 +222,21 @@ value="{{adm_code}}" required>
 <strong>Student:</strong> {{student.get('student_name','')}}
 </div>
 
-<form method="POST"
+<form method="POST" enctype="multipart/form-data"
 action="{{url_for('student_crud_bp.update_admission')}}">
 
 <input type="hidden" name="adm_code"
 value="{{student.get('adm_code')}}">
 
 <h3>1. Student Details</h3>
+<div class="info">
+<label>Student Photo</label>
+<img id="studentPhoto" src="{{ photo_url or '' }}" alt="Student photo" style="width:110px;height:130px;object-fit:cover;border-radius:8px;{% if not photo_url %}display:none{% endif %}">
+<div class="no-print">
+<label for="photo">Change Photo (JPG, PNG, WEBP; max 5 MB)</label>
+<input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp">
+<label style="margin-top:8px"><input type="checkbox" name="remove_photo" id="removePhoto" value="1" style="width:auto"> Remove Photo</label>
+</div></div>
 <div class="grid">
 
 <div>
@@ -316,11 +359,12 @@ value="{{student.get('student_name','')}}">
 </div>
 
 <h3>3. Transport Details</h3>
+{% if scheduled_transport is not none %}<div class="info">Use Transport Management for effective-month changes.</div>{% endif %}
 <div class="grid">
 
 <div>
 <label>Transport Stand</label>
-<select name="transport_stand">
+<select name="transport_stand" {% if scheduled_transport is not none %}disabled{% endif %}>
 <option value="NIL">NIL</option>
 {% for x in stands %}
 <option value="{{x}}" {% if student.get('transport_stand')==x %}selected{% endif %}>{{x}}</option>
@@ -330,13 +374,13 @@ value="{{student.get('student_name','')}}">
 
 <div>
 <label>Monthly Transport Charges</label>
-<input type="number" step="0.01" name="transport_charges"
+<input type="number" step="0.01" name="transport_charges" {% if scheduled_transport is not none %}readonly{% endif %}
 value="{{student.get('transport_charges',0)}}">
 </div>
 
 <div>
 <label>Bus Number</label>
-<input name="bus_no" value="{{student.get('bus_no','')}}">
+<input name="bus_no" {% if scheduled_transport is not none %}readonly{% endif %} value="{{student.get('bus_no','')}}">
 </div>
 
 </div>
@@ -430,6 +474,22 @@ NEW SEARCH
 </div>
 
 <script>
+const photoInput = document.getElementById("photo");
+if (photoInput) {
+    const preview = document.getElementById("studentPhoto");
+    const remove = document.getElementById("removePhoto");
+    const original = preview.getAttribute("src");
+    let objectUrl = null;
+    function refreshPhoto() {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = photoInput.files[0] ? URL.createObjectURL(photoInput.files[0]) : null;
+        const src = remove.checked ? "" : (objectUrl || original);
+        preview.src = src;
+        preview.style.display = src ? "block" : "none";
+    }
+    photoInput.addEventListener("change", () => { remove.checked = false; refreshPhoto(); });
+    remove.addEventListener("change", () => { if (remove.checked) photoInput.value = ""; refreshPhoto(); });
+}
 const FEE_DATA = {{fee_rates|tojson}};
 
 function val(name){
@@ -438,6 +498,7 @@ function val(name){
 }
 
 function calculateTotal(){
+    if (!document.getElementById("total_display")) return;
     let total =
         val("admission") +
         val("annual") +
@@ -450,7 +511,7 @@ function calculateTotal(){
         ({{ scheduled_transport|tojson }} !== null ? {{ scheduled_transport|tojson }} : val("transport_charges")*10.5) -
         val("discount");
 
-    let paid=val("paid_fee");
+    let paid=parseFloat(document.getElementById("paid_display")?.value)||0;
 
     document.getElementById("total_display").value =
         Math.max(0,total).toFixed(2);
@@ -470,6 +531,10 @@ function applyClassFees(){
         }
     });
 
+    ["devl","eclass","science","computer","kgarten"].forEach(function(key){
+        let el=document.getElementById(key);
+        if(el && fees[key]!==undefined) el.value=fees[key];
+    });
     calculateTotal();
 }
 
@@ -496,7 +561,7 @@ def modify_admission():
     adm_code = request.args.get("adm_code", "").strip().upper()
     student = find_student(adm_code) if adm_code else None
 
-    message = ""
+    message = "Student details updated successfully." if request.args.get("updated") == "1" and student else ""
     if adm_code and not student:
         message = "Student not found. Please check Admission Code."
 
@@ -509,16 +574,17 @@ def modify_admission():
     return render_template_string(
         PAGE,
         student=student,
+        photo_url=student_photo_url(student),
         scheduled_transport=transport_total(student) if student and isinstance(student.get("transport_monthly_rates"), dict) else None,
         adm_code=adm_code,
         message=message,
-        classes=get_classes(),
+        classes=list(dict.fromkeys(get_classes() + ([student.get("class")] if student and student.get("class") else []))),
         fee_rates=get_fee_data(),
         sections=SECTIONS,
         categories=CATEGORIES,
         genders=GENDERS,
         religions=RELIGIONS,
-        stands=get_transport_stands(),
+        stands=list(dict.fromkeys(get_transport_stands() + ([student.get("transport_stand")] if student and student.get("transport_stand") not in (None, "", "NIL") else []))),
         monthly_fields=MONTHLY_FIELDS,
         monthly_values=monthly_values
     )
@@ -537,6 +603,16 @@ def update_admission():
         return "Student not found", 404
 
     cls = request.form.get("class", "").strip()
+    if not cls or not request.form.get("student_name", "").strip():
+        return "Student name and class are required.", 400
+    for field in ["admission", "annual", "tuition", "transport_charges", "discount"] + MONTHLY_FIELDS:
+        if field in request.form:
+            try:
+                amount = float(request.form[field])
+                if not math.isfinite(amount) or amount < 0:
+                    raise ValueError()
+            except ValueError:
+                return "Invalid fee amount: " + field, 400
     fee_rates = get_fee_data()
 
     update = {}
@@ -568,12 +644,18 @@ def update_admission():
             if field in request.form:
                 update[field] = number(request.form.get(field))
 
+    # Keep legacy fee aliases synchronized when present.
+    for field in ("admission", "annual", "tuition"):
+        if field in update and field + "_fee" in old:
+            update[field + "_fee"] = update[field]
+
     # Monthly additional heads are stored annually in MongoDB.
     for field in MONTHLY_FIELDS:
         if field in request.form:
-            update[field + "_fee"] = round(
-                number(request.form.get(field)) * 12, 2
-            )
+            rate = fee_rates.get(cls, {}).get(field) if changed_class else None
+            monthly = number(rate if rate is not None else request.form.get(field))
+            if monthly != monthly_value(old, field) or rate is not None:
+                update[field + "_fee"] = round(monthly * 12, 2)
 
     for field in ["transport_charges", "discount"]:
         if field in request.form:
@@ -581,7 +663,7 @@ def update_admission():
 
     if isinstance(old.get("transport_monthly_rates"), dict):
         for key in ("transport_charges", "transport_stand", "bus_no"):
-            if key in update and str(update[key]) != str(old.get(key, "")):
+            if key in update and str(update[key]) != str(old.get(key, "NIL" if key == "transport_stand" else "")):
                 if key == "transport_charges" and number(update[key]) == number(old.get(key)):
                     continue
                 return "Use Transport Management for effective-month changes.", 400
@@ -595,13 +677,22 @@ def update_admission():
     update["balance_fee"] = balance
     update["updated_at"] = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
 
+    upload = request.files.get("photo")
+    if upload and upload.filename:
+        try:
+            update["photo"] = save_student_photo(upload, adm_code)
+        except ValueError as exc:
+            return str(exc), 400
+    elif request.form.get("remove_photo") == "1":
+        update["photo"] = None
+
     master_collection.update_one(
         {"_id": old["_id"]},
         {"$set": update}
     )
 
     return redirect(
-        url_for("student_crud_bp.modify_admission", adm_code=adm_code)
+        url_for("student_crud_bp.modify_admission", adm_code=adm_code, updated=1)
     )
 
 
@@ -648,9 +739,9 @@ def print_admission(adm_code):
     ]
 
     fees = [
-        ("Admission Fee", student.get("admission", 0)),
-        ("Annual Fee", student.get("annual", 0)),
-        ("Monthly Tuition", student.get("tuition", 0)),
+        ("Admission Fee", student.get("admission", student.get("admission_fee", 0))),
+        ("Annual Fee", student.get("annual", student.get("annual_fee", 0))),
+        ("Monthly Tuition", student.get("tuition", student.get("tuition_fee", 0))),
         ("Monthly Development", monthly["devl"]),
         ("Monthly E-Class", monthly["eclass"]),
         ("Monthly Science", monthly["science"]),
@@ -692,6 +783,7 @@ button{padding:10px 22px;background:#1765ad;color:white;border:0;cursor:pointer}
 </header>
 
 <h3>Student Details</h3>
+{% if photo_url %}<img src="{{ photo_url }}" alt="Student photo" style="width:95px;height:115px;object-fit:cover;float:right;margin:0 0 10px 12px">{% endif %}
 <div class="grid">
 {% for k,v in details %}
 <div class="item"><b>{{k}}:</b> {{v or '-'}}</div>
@@ -724,7 +816,7 @@ button{padding:10px 22px;background:#1765ad;color:white;border:0;cursor:pointer}
 </div>
 </body>
 </html>
-""", student=student, school=school,
+""", student=student, school=school, photo_url=student_photo_url(student),
                                   details=details, parents=parents, fees=fees)
 
 

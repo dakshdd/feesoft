@@ -98,6 +98,14 @@ studentList.addEventListener("change", loadStudent);
 
 
 /* STUDENT LOAD */
+
+function escapeText(value) {
+    const el = document.createElement("span");
+    el.textContent = String(value ?? "");
+    return el.innerHTML;
+}
+
+/* STUDENT LOAD */
 async function loadStudent() {
     const adm = studentList.value;
     if (!adm) return;
@@ -118,23 +126,49 @@ async function loadStudent() {
 
         const d = await r.json();
 
-        // Ignore previous student response
         if (requestId !== studentRequestId) return;
-
         if (!d.adm_code) return;
 
         student = d;
 
         details.innerHTML = `
-        <div class="info">
-            <b>Name:</b> ${d.student_name}<br>
-            <b>Admission:</b> ${d.adm_code}<br>
-            <b>Class:</b> ${d.class || ""} ${d.section || ""}<br>
-            <b>Father:</b> ${d.father_name || ""}<br>
+        <div class="info student-info">
+          <div class="student-info-text">
+            <b>Name:</b> ${escapeText(d.student_name)}<br>
+            <b>Admission:</b> ${escapeText(d.adm_code)}<br>
+            <b>Class:</b> ${escapeText(d.class || "")} ${escapeText(d.section || "")}<br>
+            <b>Father:</b> ${escapeText(d.father_name || "")}<br>
             <b>Total Fee:</b> ₹${Number(d.total_fee || 0).toFixed(2)}<br>
             <b>Paid:</b> ₹${Number(d.paid_fee || 0).toFixed(2)}<br>
             <b>Balance:</b> ₹${Number(d.balance_fee || 0).toFixed(2)}
+          </div>
+
+          <div class="student-photo">
+            <img alt="Student photo" hidden>
+            <div class="photo-placeholder"
+                 aria-label="No photo available">
+                &#128100;
+            </div>
+            <div class="small">Student Photo</div>
+          </div>
         </div>`;
+
+        const photo = details.querySelector(".student-photo img");
+        const placeholder = details.querySelector(".photo-placeholder");
+
+        if (d.photo_url) {
+            photo.onload = () => {
+                photo.hidden = false;
+                placeholder.hidden = true;
+            };
+
+            photo.onerror = () => {
+                photo.hidden = true;
+                placeholder.hidden = false;
+            };
+
+            photo.src = d.photo_url;
+        }
 
         balanceEl.textContent =
             Number(d.balance_fee || 0).toFixed(2);
