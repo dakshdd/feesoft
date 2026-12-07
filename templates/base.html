@@ -375,11 +375,11 @@
 <button id="feeAiToggle" class="btn btn-primary" type="button" aria-expanded="false">🤖 FeeSoft AI</button>
 <section id="feeAiPanel" hidden aria-label="FeeSoft assistant">
 <div class="bg-primary text-white p-3 d-flex justify-content-between"><strong>FeeSoft AI Assistant</strong><button id="feeAiClose" type="button" class="btn-close btn-close-white" aria-label="Close"></button></div>
-<div class="p-2 small text-secondary">School data · Read only / Gemini drafting</div>
+<div class="p-2 small text-secondary">Phase 3 · Monthly collection / Gemini drafting</div>
 <div id="feeAiLog" aria-live="polite"><div>Welcome! Choose School Data or AI Draft. Never enter student names, Aadhaar, phone numbers or other personal details in AI Draft.</div></div>
 <div class="p-2"><select id="feeAiMode" class="form-select form-select-sm" aria-label="Assistant mode"><option value="data">School Data (local)</option><option value="draft">AI Draft (external Gemini)</option></select></div><div class="p-2 d-flex flex-wrap gap-1" id="feeAiQuick">
 <button type="button" class="btn btn-outline-primary btn-sm">Today fee collection</button><button type="button" class="btn btn-outline-primary btn-sm">Total students</button><button type="button" class="btn btn-outline-primary btn-sm">Class-wise strength</button><button type="button" class="btn btn-outline-primary btn-sm">Total staff</button><button type="button" class="btn btn-outline-primary btn-sm">Student attendance</button><button type="button" class="btn btn-outline-primary btn-sm">Staff attendance</button>
-</div><form id="feeAiForm" class="p-2 d-flex gap-2"><input id="feeAiInput" class="form-control" maxlength="300" required placeholder="Ask a question..." aria-label="Question"><button class="btn btn-primary" type="submit">Send</button></form></section>
+<button type="button" class="btn btn-outline-primary btn-sm">This month fee collection</button><button type="button" class="btn btn-outline-primary btn-sm">Last month fee collection</button><button type="button" class="btn btn-outline-primary btn-sm">Class-wise boys and girls</button></div><form id="feeAiForm" class="p-2 d-flex gap-2"><input id="feeAiInput" class="form-control" maxlength="300" required placeholder="Ask a question..." aria-label="Question"><button class="btn btn-primary" type="submit">Send</button></form></section>
 <script>
 (()=>{const panel=document.getElementById('feeAiPanel'), toggle=document.getElementById('feeAiToggle'), input=document.getElementById('feeAiInput'), log=document.getElementById('feeAiLog');let busy=false;
 function show(open){panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));if(open)input.focus();}

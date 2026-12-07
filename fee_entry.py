@@ -6,6 +6,9 @@ import html
 import requests
 from db import master_collection, counters_collection, tran_collection, master_col, get_school
 from pymongo import ReturnDocument
+from student_photo_store import photo_response
+
+students_photos = master_col.database["students_photos"]
 from datetime import timezone, timedelta
 import datetime
 
@@ -350,7 +353,17 @@ def autocomplete():
     return jsonify([{"student_name": x.get("student_name", ""), "adm_code": x.get("adm_code", ""), "class": x.get("class", ""), "section": x.get("section", x.get("sec", "")), "father_name": x.get("father_name", "")} for x in cur])
 
 
+@fee_entry_bp.route("/student-photo/<adm_code>")
+def student_photo(adm_code):
+    if not session.get("user") or str(session.get("role", "")).lower() not in ("admin", "clerk"):
+        return "Access denied", 403
+    return photo_response(students_photos, adm_code)
+
+
 def student_photo_url(student):
+    adm_code = str(student.get("adm_code") or "").strip()
+    if adm_code and students_photos.find_one({"_id": adm_code}, {"_id": 1}):
+        return url_for("fee_entry_bp.student_photo", adm_code=adm_code)
     photo = str(student.get("photo") or "").strip().replace("\\", "/")
     filename = photo.rsplit("/", 1)[-1]
     if not filename or filename in (".", ".."):
