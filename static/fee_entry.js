@@ -127,7 +127,7 @@ async function loadStudent() {
         const d = await r.json();
 
         if (requestId !== studentRequestId) return;
-        if (!d.adm_code) return;
+        if (!d.adm_code) { alert(d.error || "Student not found"); return; }
 
         student = d;
 
@@ -139,6 +139,7 @@ async function loadStudent() {
             <b>Class:</b> ${escapeText(d.class || "")} ${escapeText(d.section || "")}<br>
             <b>Father:</b> ${escapeText(d.father_name || "")}<br>
             <b>Total Fee:</b> ₹${Number(d.total_fee || 0).toFixed(2)}<br>
+            <b>Previous Pending:</b> ₹${Number(d.previous_pending_fee || 0).toFixed(2)}<br>
             <b>Paid:</b> ₹${Number(d.paid_fee || 0).toFixed(2)}<br>
             <b>Balance:</b> ₹${Number(d.balance_fee || 0).toFixed(2)}
           </div>
@@ -208,7 +209,7 @@ async function loadMonths(adm, requestId) {
         monthData = data.months;
         monthsDiv.innerHTML = "";
 
-        months.forEach(month => {
+        [...months, "Previous Pending"].forEach(month => {
             const d = monthData[month];
             if (!d) return;
 
@@ -249,7 +250,7 @@ async function loadMonths(adm, requestId) {
         monthBox.style.display = "block";
 
     } catch (e) {
-        console.error("Month loading error:", e);
+        console.error("Month loading error:", e); alert(e.message);
     }
 }
 
@@ -298,56 +299,15 @@ paidAmountEl.addEventListener("input", updateBalance);
 
 /* LATE FEE - ₹5 PER DAY AFTER 10TH */
 function calculateLateFee() {
-    let fine = 0;
-    const today = new Date();
-
-    selectedMonths().forEach(month => {
-        const i = months.indexOf(month);
-        if (i < 0) return;
-
-        let year = today.getFullYear();
-        const monthNo = i + 4;
-
-        if (monthNo <= 12 && today.getMonth() + 1 < 4)
-            year--;
-
-        const due = new Date(year, monthNo - 1, 10);
-
-        if (today > due) {
-            fine += Math.floor(
-                (today - due) / 86400000
-            ) * 5;
-        }
-    });
-
-    lateFeeEl.value = Math.max(fine, 0);
+    lateFeeEl.value = selectedMonths().reduce((sum,m)=>sum+Number(monthData[m]?.fine || 0),0).toFixed(2);
 }
-
-
-/* MONTH DETAILS */
 function showMonthDetails(month) {
-    const d = monthData[month];
+    const d=monthData[month];
     if (!d) return;
-
-    alert(`${month.toUpperCase()} FEE DETAILS
-
-Annual Fee      : ₹${Number(d.annual_fee || 0).toFixed(2)}
-Admission Fee   : ₹${Number(d.admission_fee || 0).toFixed(2)}
-Tuition Fee     : ₹${Number(d.tuition_fee || 0).toFixed(2)}
-Transport Fee   : ₹${Number(d.transport_fee || 0).toFixed(2)}
-Development Fee : ₹${Number(d.devl_fee || 0).toFixed(2)}
-E-Class Fee     : ₹${Number(d.eclass || 0).toFixed(2)}
-Science Fee     : ₹${Number(d.science || 0).toFixed(2)}
-Computer Fee    : ₹${Number(d.computer || 0).toFixed(2)}
-K.Garten Fee    : ₹${Number(d.kgarten || 0).toFixed(2)}
-
-----------------------------
-FEE TOTAL       : ₹${Number(d.total || 0).toFixed(2)}
-PAID            : ₹${Number(d.paid || 0).toFixed(2)}
-BALANCE         : ₹${Number(d.balance || 0).toFixed(2)}
-STATUS          : ${d.status || "Unpaid"}`);
+    alert(month + " FEE DETAILS (outstanding)\n\n" +
+        Object.entries(d.heads || {}).map(([k,v])=>k+": ₹"+Number(v).toFixed(2)).join("\n")+
+        "\n\nTotal: ₹"+Number(d.total).toFixed(2)+"\nPaid: ₹"+Number(d.paid).toFixed(2)+"\nBalance: ₹"+Number(d.balance).toFixed(2));
 }
-
 
 /* SAVE PAYMENT */
 saveBtn.addEventListener("click", async function () {
@@ -378,40 +338,12 @@ saveBtn.addEventListener("click", async function () {
     saveBtn.disabled = true;
     saveBtn.textContent = "Saving...";
 
-    try {
-        const r = await fetch(FEE_URLS.pay, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                adm_code: selectedStudent.adm_code,
-                months: selected,
-                amount: paid,
-                late_fee: lateFee,
-                mode: $("mode").value,
-                remark: $("remark").value
-            })
-        });
-
-        const data = await r.json();
-
-        if (!data.success) {
-            alert(data.error || "Payment failed");
-            return;
-        }
-
-        sessionStorage.setItem(
-            "fee_saved_" + selectedStudent.adm_code,
-            data.receipt_no
-        );
-
-        location.href = data.receipt_url;
-
-    } catch (e) {
-        console.error(e);
-        alert("Server error. Please check payment before trying again.");
-
-    } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = "Save Payment";
-    }
+    const form=document.createElement("form");
+    form.method="POST";
+    form.action=FEE_URLS.pay;
+    const add=(name,value)=>{const el=document.createElement("input");el.type="hidden";el.name=name;el.value=value;form.appendChild(el);};
+    add("csrf",FEE_CSRF);add("token",selectedStudent.token);add("adm_code",selectedStudent.adm_code);
+    selected.forEach(m=>add("months",m));
+    add("amount",paid);add("fine",lateFee);add("mode",$("mode").value);add("remark",$("remark").value);
+    document.body.appendChild(form);form.submit();
 });

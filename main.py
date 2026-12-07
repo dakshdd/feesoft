@@ -67,59 +67,30 @@ def load_fee_data():
 
 
 # ---------------- CLASS/SECTION FEE GRAPH ----------------
-def get_class_section_fee_graph():
-    students = list(master_collection.find({}))
-    combinations = set()
-
-    for s in students:
-        cls = str(s.get("class") or s.get("class_id") or "").strip()
-        sec = str(s.get("section") or s.get("sec")
-                  or s.get("sec_id") or "").strip()
-        if cls:
-            combinations.add((cls, sec))
-
-    classes = sorted({x[0] for x in combinations})
-    selected_class = request.args.get("fee_class", "").strip()
-    if selected_class not in classes:
-        selected_class = classes[0] if classes else ""
-
-    sections = sorted(
-        {sec for cls, sec in combinations if cls == selected_class})
-    selected_section = request.args.get("fee_section", "").strip()
-    if selected_section not in sections:
-        selected_section = sections[0] if sections else ""
-
-    graph = []
-    for month in FEE_MONTHS:
-        total = paid = 0.0
-
-        for s in students:
-            cls = str(s.get("class") or s.get("class_id") or "").strip()
-            sec = str(s.get("section") or s.get("sec")
-                      or s.get("sec_id") or "").strip()
-
-            if cls != selected_class or sec != selected_section:
-                continue
-
-            # Monthly payable amount from fee_entry.py calculation
-            due_data = month_detail(s, month) or {}
-            total += float(due_data.get("total", 0) or 0)
-
-            # Paid amount excludes cancelled receipts; handles old transactions too
-            adm = str(s.get("adm_code", "")).strip()
-            paid_map = month_paid_map(adm, s) if adm else {}
-            paid += float(paid_map.get(month, 0) or 0)
-
-        total = round(total, 2)
-        paid = round(paid, 2)
-        graph.append({
-            "month": month[:3],
-            "total": total,
-            "paid": paid,
-            "pending": round(max(total - paid, 0), 2)
-        })
-
-    return classes, sections, selected_class, selected_section, graph
+def get_class_section_fee_graph(students=None):
+    from fee_entry import col, scope, ledger
+    students = list(col.find(scope())) if students is None else students
+    combos = {(str(x.get("class","")), str(x.get("sec",""))) for x in students}
+    classes = sorted({c for c, sec in combos if c})
+    cls = request.args.get("fee_class","")
+    if cls not in classes: cls = classes[0] if classes else ""
+    sections = sorted({sec for c, sec in combos if c == cls})
+    sec = request.args.get("fee_section","")
+    if sec not in sections: sec = sections[0] if sections else ""
+    graph = {m: {"month":m[:3],"total":0,"paid":0,"pending":0} for m in FEE_MONTHS}
+    for student in students:
+        if (str(student.get("class","")),str(student.get("sec",""))) != (cls,sec): continue
+        rows = ledger(student)
+        for m in FEE_MONTHS:
+            graph[m]["pending"] += sum(rows[m].values())
+        for t in student.get("fee_payments",[]):
+            if t.get("is_cancelled"): continue
+            for m, heads in t["allocation"].items():
+                if m in graph: graph[m]["paid"] += sum(heads.values())
+    for row in graph.values():
+        row["total"] = row["paid"] + row["pending"]
+        for k in ("total","paid","pending"): row[k] /= 100
+    return classes, sections, cls, sec, list(graph.values()) if classes else []
 
 
 # ---------------- LOGIN ----------------
@@ -173,7 +144,7 @@ def login():
 def dashboard():
     if "user" not in session or session.get("role") not in ["admin", "clerk"]:
         return redirect(url_for("login"))
-    return render_template("base.html", role=session.get("role"), school=get_school())
+    return render_template("base.html", role=session.get("role"), school=get_school(session.get("school_id") or "SCHOOL001"))
 
 
 # ---------------- TODAY ATTENDANCE (read only) ----------------
@@ -195,7 +166,7 @@ def dashboard_attendance(today):
         result["unmarked"] = len(roster) - len(marked)
         result["rate"] = round(100 * result["P"] / len(roster), 1) if roster else 0
         return result
-    students = {str(r.get("adm_code", "")).strip() for r in master_collection.find({"$or":[{"school_id":{"$in":ids}},{"school_id":{"$exists":False}}]}, {"adm_code":1})} - {"", "None"}
+    students = {str(r.get("adm_code", "")).strip() for r in master_collection.database.student_sessions.find({"school_id":school,"academic_session":"2027-2028"}, {"adm_code":1})} - {"", "None"}
     staff = {str(r["_id"]) for r in teachers_collection.find({"school_id":{"$in":ids},"status":{"$ne":"Inactive"}}, {"joining_date":1}) if not r.get("joining_date") or str(r["joining_date"])[:10] <= day}
     student_records = master_collection.database["attendance"].find({"school_id":school,"date":day})
     staff_records = teachers_collection.database["staff_attendance"].find({"school_id":school,"date":day})
@@ -207,86 +178,66 @@ def home():
     if "user" not in session:
         return redirect(url_for("login"))
 
-    total_students = master_collection.count_documents({})
-    male_count = master_collection.count_documents({
-        "gender": {"$regex": "^male$", "$options": "i"}
-    })
-    female_count = master_collection.count_documents({
-        "gender": {"$regex": "^female$", "$options": "i"}
-    })
-    new_admissions = master_collection.count_documents({
-        "doa": {"$regex": r"^\d{2}-\d{2}-2026$"}
-    })
-
-    male_percent = round(male_count * 100 / total_students,
-                         1) if total_students else 0
-    female_percent = round(female_count * 100 /
-                           total_students, 1) if total_students else 0
-    new_admissions_percent = round(
-        new_admissions * 100 / total_students, 1) if total_students else 0
-    total_employees = teachers_collection.count_documents({})
-
-    # Today's Cash + Online Collection (IST)
-    ist = timezone(timedelta(hours=5, minutes=30))
-    today = datetime.now(ist).date()
-    start = datetime.combine(today, datetime.min.time())
-    end = start + timedelta(days=1)
-    ddmmyyyy, iso = today.strftime("%d-%m-%Y"), today.strftime("%Y-%m-%d")
-
-    transactions = tran_collection.find({
-        "$or": [
-            {"date": {"$gte": start, "$lt": end}},
-            {"date": {"$regex": "^" + ddmmyyyy + "$"}},
-            {"date": {"$regex": "^" + iso}}
-        ],
-        "is_cancelled": {"$ne": True},
-        "status": {"$nin": ["Cancelled", "Canceled", "Void", "Reversed"]}
-    })
-
-    cash = online = 0.0
-    for t in transactions:
-        amount = t.get("paid_amount")
-        if amount in (None, ""):
-            amount = t.get("paid")
-        if amount in (None, ""):
-            amount = t.get("amount", 0)
-        try:
-            amount = float(str(amount).replace(
-                ",", "").replace("₹", "").strip() or 0)
-        except (TypeError, ValueError):
-            continue
-
-        if str(t.get("payment_mode", "Cash")).strip().lower() == "cash":
-            cash += amount
+    from fee_entry import col, scope, ledger, YEAR, IST
+    from flask import abort
+    if session.get("role") not in ("admin","clerk"): abort(403)
+    key = scope()
+    students = list(col.find(key))
+    total_students = len(students)
+    male_count = sum(str(x.get("gender","")).lower()=="male" for x in students)
+    female_count = sum(str(x.get("gender","")).lower()=="female" for x in students)
+    def admitted(x):
+        value = x.get("doa")
+        if isinstance(value, datetime): d = value.date()
         else:
-            online += amount
-
-    classes, sections, selected_class, selected_section, fee_graph = get_class_section_fee_graph()
-
-    student_today, staff_today = dashboard_attendance(today) if session.get("role") == "admin" else (None, None)
-
-    return render_template(
-        "welcome.html",
-        student_today=student_today,
-        staff_today=staff_today,
-        total_students=total_students,
-        male_count=male_count,
-        female_count=female_count,
-        new_admissions=new_admissions,
-        male_percent=male_percent,
-        female_percent=female_percent,
-        new_admissions_percent=new_admissions_percent,
-        total_employees=total_employees,
-        today_cash_collection=round(cash, 2),
-        today_online_collection=round(online, 2),
-        today_fee_collection=round(cash + online, 2),
-        fee_classes=classes,
-        fee_sections=sections,
-        selected_fee_class=selected_class,
-        selected_fee_section=selected_section,
-        fee_graph=fee_graph,
-        school=get_school()
-    )
+            for fmt in ("%d-%m-%Y","%Y-%m-%d"):
+                try: d = datetime.strptime(str(value)[:10],fmt).date(); break
+                except ValueError: pass
+            else: return False
+        return datetime(2027,4,1).date() <= d < datetime(2028,4,1).date()
+    new_admissions = sum(admitted(x) for x in students)
+    today = datetime.now(IST).date()
+    modes = dict.fromkeys(("Cash","Online","UPI","Cheque"),0)
+    fine_today = fee_today = previous = pending = 0
+    head_totals = {}
+    errors = []
+    valid = []
+    for student in students:
+        try:
+            rows = ledger(student)
+            pending += sum(sum(r.values()) for r in rows.values())
+            previous += sum(rows["Previous Pending"].values())
+            valid.append(student)
+        except (ValueError, ArithmeticError, KeyError, TypeError):
+            errors.append(str(student.get("adm_code","?")))
+        for t in student.get("fee_payments",[]):
+            if t.get("is_cancelled"): continue
+            for k,v in t["heads"].items():
+                label = t.get("labels",{}).get(k,k)
+                head_totals[label] = head_totals.get(label,0)+v
+            dt = t.get("date")
+            if isinstance(dt,datetime) and dt.date()==today:
+                fee_today += t["paid"]
+                fine_today += t["late"]
+                mode = t.get("mode","Other")
+                modes[mode] = modes.get(mode,0)+t["paid"]+t["late"]
+    classes, sections, selected_class, selected_section, fee_graph = get_class_section_fee_graph(valid)
+    student_today, staff_today = dashboard_attendance(today) if session.get("role")=="admin" else (None,None)
+    return render_template("welcome.html", school=get_school(key["school_id"]),
+        academic_year=YEAR, total_students=total_students, male_count=male_count,
+        female_count=female_count, new_admissions=new_admissions,
+        male_percent=round(100*male_count/total_students,1) if total_students else 0,
+        female_percent=round(100*female_count/total_students,1) if total_students else 0,
+        new_admissions_percent=round(100*new_admissions/total_students,1) if total_students else 0,
+        total_employees=teachers_collection.count_documents({"school_id":key["school_id"],"status":{"$ne":"Inactive"}}),
+        student_today=student_today,staff_today=staff_today,
+        today_cash_collection=modes["Cash"]/100,today_online_collection=modes["Online"]/100,
+        today_fee_collection=(fee_today+fine_today)/100,
+        payment_modes={k:v/100 for k,v in modes.items()}, today_fine=fine_today/100,
+        today_fee_only=fee_today/100, previous_pending=previous/100,total_pending=pending/100,
+        head_totals={k:v/100 for k,v in head_totals.items()}, ledger_errors=errors,
+        fee_classes=classes,fee_sections=sections,selected_fee_class=selected_class,
+        selected_fee_section=selected_section,fee_graph=fee_graph)
 
 
 # ---------------- LOGOUT ----------------
@@ -383,6 +334,18 @@ def reset_password():
 
 
 # ---------------- BLUEPRINTS ----------------
+from student_promotion import student_promotion_bp
+app.register_blueprint(student_promotion_bp, url_prefix="/student-promotion")
+from transport_settings import transport_settings_bp
+app.register_blueprint(transport_settings_bp, url_prefix="/transport-settings")
+from dynamic_structure import dynamic_structure_bp
+app.register_blueprint(dynamic_structure_bp, url_prefix="/dynamic-structure")
+from fee_heads import fee_heads_bp
+app.register_blueprint(fee_heads_bp, url_prefix="/fee-heads")
+from academic_sessions import academic_sessions_bp
+app.register_blueprint(academic_sessions_bp, url_prefix="/academic-sessions")
+from school_settings import school_settings_bp
+app.register_blueprint(school_settings_bp, url_prefix="/school-settings")
 app.register_blueprint(fee_reminder_bp, url_prefix="/fee-reminder")
 app.register_blueprint(master_bp, url_prefix="/master")
 app.register_blueprint(fee_entry_bp, url_prefix="/fee")

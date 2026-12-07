@@ -753,7 +753,9 @@
         </p>
     </div><a class="panel-chip" href="{{ url_for('home', fee_class=selected_fee_class, fee_section=selected_fee_section) }}">Refresh</a></div>
 
-    <!-- OVERVIEW CARDS -->
+    <p class="panel-chip">Academic Session: {{ academic_year }} (April 2027 – March 2028)</p>
+{% if ledger_errors %}<p style="color:#b91c1c">Incomplete fee totals: ledger review required for {{ ledger_errors|join(', ') }}.</p>{% endif %}
+<!-- OVERVIEW CARDS -->
     <div class="stats">
         <div class="overview-card c-purple">
             <div class="overview-top"><span class="overview-icon">🎓</span></div>
@@ -777,7 +779,7 @@
             <div class="overview-top"><span class="overview-icon">🆕</span></div>
             <div class="overview-label">NEW ADMISSIONS</div>
             <div class="overview-value">{{ new_admissions|default(0) }}</div>
-            <div class="overview-note">Recent admissions</div>
+            <div class="overview-note">Admissions dated within session</div>
         </div>
         <div class="overview-card c-coral">
             <div class="overview-top"><span class="overview-icon">👨‍🏫</span></div>
@@ -844,17 +846,17 @@
 
                     <div class="fee-summary-card">
                         <small>TOTAL FEE</small>
-                        <strong>₹{{ '{:,.0f}'.format(ns.total) }}</strong>
+                        <strong>₹{{ '{:,.2f}'.format(ns.total) }}</strong>
                     </div>
 
                     <div class="fee-summary-card received">
                         <small>RECEIVED</small>
-                        <strong>₹{{ '{:,.0f}'.format(ns.paid) }}</strong>
+                        <strong>₹{{ '{:,.2f}'.format(ns.paid) }}</strong>
                     </div>
 
                     <div class="fee-summary-card pending">
                         <small>PENDING</small>
-                        <strong>₹{{ '{:,.0f}'.format(ns.pending) }}</strong>
+                        <strong>₹{{ '{:,.2f}'.format(ns.pending) }}</strong>
                     </div>
 
                     <div class="fee-summary-card rate">
@@ -884,12 +886,12 @@
                         </div>
 
                         <div class="fee-amounts">
-                            Total: <strong>₹{{ '{:,.0f}'.format(item.total|float) }}</strong><br>
+                            Total: <strong>₹{{ '{:,.2f}'.format(item.total|float) }}</strong><br>
                             Received: <strong style="color:#119b78">
-                                ₹{{ '{:,.0f}'.format(item.paid|float) }}
+                                ₹{{ '{:,.2f}'.format(item.paid|float) }}
                             </strong><br>
                             Pending: <strong style="color:#df8b36">
-                                ₹{{ '{:,.0f}'.format(item.pending|float) }}
+                                ₹{{ '{:,.2f}'.format(item.pending|float) }}
                             </strong>
                         </div>
 
@@ -949,26 +951,27 @@
                 <div class="panel-heading">
                     <div>
                         <h3>💰 Today's Collection</h3>
-                        <div class="panel-subtitle">Cash and online payment summary</div>
+                        <div class="panel-subtitle">Payment mode wise · includes late fine</div>
                     </div>
                 </div>
                 <div class="collection-highlight">
                     <small>TOTAL COLLECTION TODAY</small>
-                    <strong>₹{{ '{:,.0f}'.format(today_fee_collection|default(0)|float) }}</strong>
-                    <p>Combined cash and online receipts</p>
+                    <strong>₹{{ '{:,.2f}'.format(today_fee_collection|default(0)|float) }}</strong>
+                    <p>All active receipts today</p>
                 </div>
                 <div class="collection-split">
-                    <div class="collection-type">
-                        <div class="type-icon">💵</div>
-                        <small>CASH COLLECTION</small>
-                        <strong>₹{{ '{:,.0f}'.format(today_cash_collection|default(0)|float) }}</strong>
-                    </div>
-                    <div class="collection-type online">
-                        <div class="type-icon">💳</div>
-                        <small>ONLINE COLLECTION</small>
-                        <strong>₹{{ '{:,.0f}'.format(today_online_collection|default(0)|float) }}</strong>
-                    </div>
+                    {% for mode, amount in payment_modes.items() %}
+                    <div class="collection-type"><small>{{ mode|upper }}</small><strong>₹{{ '{:,.2f}'.format(amount) }}</strong></div>
+                    {% endfor %}
                 </div>
+                <p>Fee received: ₹{{ '{:,.2f}'.format(today_fee_only) }}<br>Late fine: ₹{{ '{:,.2f}'.format(today_fine) }}</p>
+            </section>
+            <section class="panel"><div class="panel-heading"><h3>Session Outstanding</h3></div>
+                <p>Total pending: <b>₹{{ '{:,.2f}'.format(total_pending) }}</b></p>
+                <p>Previous session dues (included above): ₹{{ '{:,.2f}'.format(previous_pending) }}</p>
+            </section>
+            <section class="panel"><div class="panel-heading"><h3>Session Fee Head Collection</h3></div>
+                {% for name, amount in head_totals.items() %}<div class="gender-row"><span>{{ name }}</span><b>₹{{ '{:,.2f}'.format(amount) }}</b></div>{% else %}<p>No payments yet.</p>{% endfor %}
             </section>
 
             <!-- LIVE CLOCK AND CALENDAR -->

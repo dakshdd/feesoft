@@ -1,15 +1,18 @@
-<!doctype html>
+<!DOCTYPE html>
 <html>
 
 <head>
-    <title>{{ school.school_name if school else "Defaulter Report" }}</title>
+
+    <meta charset="utf-8">
+    <title>Defaulter Report</title>
+
     <style>
         body {
             font-family: 'Segoe UI', sans-serif;
             background: #f4f6f9;
             margin: 0;
             padding: 15px;
-            color: #333
+            color: #333;
         }
 
         .school {
@@ -17,143 +20,380 @@
             background: #fff;
             padding: 12px;
             border-radius: 8px;
-            width: 94%;
+            width: 96%;
             margin: auto auto 15px;
-            box-shadow: 0 2px 8px #0001
+            box-shadow: 0 2px 8px #0001;
         }
 
         .school h1 {
             margin: 0;
             color: #2575fc;
-            font-size: 22px
+            font-size: 22px;
         }
 
         .school p {
             margin: 3px;
             color: #666;
-            font-size: 12px
+            font-size: 12px;
         }
 
         h2 {
             text-align: center;
-            font-size: 18px
+            font-size: 18px;
+            margin: 8px;
+        }
+
+        .report-info {
+            text-align: center;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
         }
 
         table {
-            width: 94%;
-            margin: 15px auto;
+            width: 98%;
+            margin: 12px auto;
             border-collapse: collapse;
             background: #fff;
-            box-shadow: 0 3px 10px #0002
+            box-shadow: 0 3px 10px #0002;
         }
 
         th,
         td {
-            padding: 8px;
+            padding: 7px;
             text-align: center;
             border: 1px solid #ddd;
-            font-size: 13px
+            font-size: 12px;
+            overflow-wrap: anywhere;
         }
 
         th {
             background: #2575fc;
-            color: #fff
+            color: #fff;
         }
 
         tr:nth-child(even) {
-            background: #f9f9f9
+            background: #f9f9f9;
+        }
+
+        .amount {
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .pending {
+            color: #b91c1c;
+            font-weight: bold;
+        }
+
+        .total-row {
+            font-weight: bold;
+            background: #e8f5e9 !important;
         }
 
         .summary {
             text-align: center;
             margin: 15px;
-            font-weight: bold
+            padding: 12px;
+            background: #fff;
+            font-weight: bold;
+            border-radius: 6px;
         }
 
-        @media(max-width:600px) {
+        .whatsapp {
+            display: inline-block;
+            background: #198754;
+            color: white;
+            text-decoration: none;
+            padding: 5px 9px;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+
+        .actions {
+            text-align: center;
+            margin: 20px;
+        }
+
+        .actions button,
+        .actions a {
+            display: inline-block;
+            padding: 10px 24px;
+            background: #2575fc;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 14px;
+            margin: 4px;
+        }
+
+        .error {
+            color: #b91c1c;
+            background: #fff0f0;
+            padding: 10px;
+            margin: 10px;
+        }
+
+        @page {
+            size: A4 landscape;
+            margin: 8mm;
+        }
+
+        @media print {
+
             body {
-                padding: 8px
+                background: white;
+                padding: 0;
+                margin: 0;
             }
 
             .school,
             table {
-                width: 100%
+                width: 100%;
+                box-shadow: none;
+            }
+
+            .school {
+                padding: 4px 0;
+                margin-bottom: 5px;
+            }
+
+            .school h1 {
+                font-size: 18px;
+            }
+
+            h2 {
+                font-size: 15px;
             }
 
             th,
             td {
-                padding: 6px;
-                font-size: 11px
-            }
-        }
-
-        @media print {
-            body {
-                background: #fff
+                font-size: 9px;
+                padding: 4px;
             }
 
-            .school,
-            table {
-                box-shadow: none
+            th {
+                background: #e8eef7;
+                color: black;
+            }
+
+            .no-print,
+            .actions {
+                display: none !important;
+            }
+
+            .table-wrap {
+                overflow: visible;
+            }
+
+            thead {
+                display: table-header-group;
+            }
+
+            tr {
+                break-inside: avoid;
+            }
+
+            .summary {
+                font-size: 11px;
             }
         }
     </style>
+
 </head>
 
 <body>
 
     <div class="school">
-        <h1>🏫 {{ school.school_name if school else "School Name" }}</h1>
-        {% if school and school.address %}<p>📍 {{ school.address }}</p>{% endif %}
-        {% if school and school.phone %}<p>📞 {{ school.phone }}</p>{% endif %}
+
+        <h1>
+            {{ school.school_name or school.name or "School Name" }}
+        </h1>
+
+        <p>{{ school.address or school.school_address or "" }}</p>
+
+        <p>{{ school.phone or school.school_phone or "" }}</p>
+
     </div>
 
-    <h2>
-        Defaulter Report -
-        {% if class_name %}Class {{ class_name }}{% endif %}
-        {% if section %} Section {{ section }}{% endif %}
-        {% if month %} ({{ month }}){% endif %}
-    </h2>
+    <h2>DEFAULTER REPORT</h2>
 
-    <table>
-        <tr>
-            <th>Adm Code</th>
-            <th>Name</th>
-            <th>Father</th>
-            <th>Total Fee</th>
-            <th>Paid</th>
-            <th>Balance</th>
-        </tr>
+    <div class="report-info">
 
-        {% for s in defaulters %}
-        <tr>
-            <td>{{ s.adm_code }}</td>
-            <td>{{ s.student_name }}</td>
-            <td>{{ s.father_name }}</td>
-            <td>₹{{ "%.2f"|format(s.total_fee|default(0)|float) }}</td>
-            <td>₹{{ "%.2f"|format(s.paid_fee|default(0)|float) }}</td>
-            <td>₹{{ "%.2f"|format(s.balance_fee|default(0)|float) }}</td>
-        </tr>
+        Session: <b>{{ year }}</b>
+
+        &nbsp; | &nbsp;
+
+        Class: <b>{{ class_name or "All Classes" }}</b>
+
+        &nbsp; | &nbsp;
+
+        Section: <b>{{ section or "All Sections" }}</b>
+
+        &nbsp; | &nbsp;
+
+        Month: <b>{{ month }}</b>
+
+    </div>
+
+    {% if errors %}
+
+    <div class="error">
+
+        <b>Warning: Report incomplete.</b>
+
+        Some student fee records could not be calculated.
+
+        {% for e in errors %}
+        <div>{{ e }}</div>
         {% endfor %}
 
-        {% if defaulters %}
-        <tr style="font-weight:bold;background:#e8f5e9">
-            <td colspan="3">TOTAL</td>
-            <td>₹{{ "%.2f"|format(total_fee) }}</td>
-            <td>₹{{ "%.2f"|format(total_paid) }}</td>
-            <td>₹{{ "%.2f"|format(total_balance) }}</td>
-        </tr>
-        {% endif %}
-    </table>
+    </div>
+
+    {% endif %}
+
+    <div class="table-wrap">
+
+        <table>
+
+            <thead>
+
+                <tr>
+
+                    <th>S.No.</th>
+                    <th>Adm Code</th>
+                    <th>Student Name</th>
+                    <th>Father Name</th>
+                    <th>Class / Sec</th>
+                    <th>Mobile</th>
+                    <th>Previous Session</th>
+                    <th>Previous Months</th>
+                    <th>{{ month }} Pending</th>
+                    <th>Total Pending</th>
+                    <th class="no-print">WhatsApp</th>
+
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for s in defaulters %}
+
+                <tr>
+
+                    <td>{{ loop.index }}</td>
+
+                    <td>{{ s.adm_code }}</td>
+
+                    <td>{{ s.student_name }}</td>
+
+                    <td>{{ s.father_name }}</td>
+
+                    <td>{{ s.class }} {{ s.section }}</td>
+
+                    <td>{{ s.mobile or "-" }}</td>
+
+                    <td class="amount">
+                        {{ "%.2f"|format(s.session / 100) }}
+                    </td>
+
+                    <td class="amount">
+                        {{ "%.2f"|format(s.previous / 100) }}
+                    </td>
+
+                    <td class="amount">
+                        {{ "%.2f"|format(s.selected / 100) }}
+                    </td>
+
+                    <td class="amount pending">
+                        {{ "%.2f"|format(s.pending / 100) }}
+                    </td>
+
+                    <td class="no-print">
+
+                        {% if s.whatsapp_url %}
+
+                        <a class="whatsapp" href="{{ s.whatsapp_url }}" target="_blank" rel="noopener noreferrer">
+                            Send
+                        </a>
+
+                        {% else %}
+
+                        -
+
+                        {% endif %}
+
+                    </td>
+
+                </tr>
+
+                {% else %}
+
+                <tr>
+                    <td colspan="10">
+                        No defaulters found in successfully calculated records.
+                    </td>
+                    <td class="no-print"></td>
+                </tr>
+
+                {% endfor %}
+
+                <tr class="total-row">
+
+                    <td colspan="6">TOTAL</td>
+
+                    <td class="amount">
+                        {{ "%.2f"|format(totals.session / 100) }}
+                    </td>
+
+                    <td class="amount">
+                        {{ "%.2f"|format(totals.previous / 100) }}
+                    </td>
+
+                    <td class="amount">
+                        {{ "%.2f"|format(totals.selected / 100) }}
+                    </td>
+
+                    <td class="amount pending">
+                        {{ "%.2f"|format(totals.pending / 100) }}
+                    </td>
+
+                    <td class="no-print"></td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
 
     <div class="summary">
+
         Total Defaulters: {{ total_defaulters }}
+
         &nbsp; | &nbsp;
-        Total Fee: ₹{{ "%.2f"|format(total_fee) }}
-        &nbsp; | &nbsp;
-        Total Paid: ₹{{ "%.2f"|format(total_paid) }}
-        &nbsp; | &nbsp;
-        Total Balance: ₹{{ "%.2f"|format(total_balance) }}
+
+        Total Pending: ₹{{ "%.2f"|format(totals.pending / 100) }}
+
+    </div>
+
+    <div class="actions">
+
+        <a href="{{ url_for('defaulter_bp.defaulter_report') }}">
+            Back
+        </a>
+
+        <button onclick="window.print()">
+            Print Defaulter Report
+        </button>
+
     </div>
 
 </body>

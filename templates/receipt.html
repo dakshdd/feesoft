@@ -120,7 +120,7 @@
     <div class="title"><b>FEE RECEIPT</b></div>
 
     <div class="info">
-      <p><b>Receipt No:</b> {{ receipt_no }}</p>
+      <p><b>Receipt No:</b> {{ receipt_no }}</p>{% if academic_session %}<p><b>Session:</b> {{academic_session}}</p>{% endif %}
 
       <p>
         <b>Admission:</b> {{ adm_code }}
@@ -153,85 +153,11 @@
     {% set ba=balance_amount|float %}
     {% set ht=head_totals or {} %}
 
-    {% set admission=ht.get("admission_fee",0)|float %}
-    {% set annual=ht.get("annual_fee",0)|float %}
-    {% set tuition=ht.get("tuition_fee",0)|float %}
-    {% set transport=ht.get("transport_fee",0)|float %}
-    {% set devl=ht.get("devl_fee",0)|float %}
-    {% set eclass=ht.get("eclass",0)|float %}
-    {% set science=ht.get("science",0)|float %}
-    {% set computer=ht.get("computer",0)|float %}
-    {% set kgarten=ht.get("kgarten",0)|float %}
-
-    <table>
-      <tr>
-        <th>Fee Head</th>
-        <th>Amount</th>
-      </tr>
-
-      {% if admission > 0 %}
-      <tr>
-        <td>Admission Fee</td>
-        <td>₹{{ "%.2f"|format(admission) }}</td>
-      </tr>
-      {% endif %}
-
-      {% if annual > 0 %}
-      <tr>
-        <td>Annual Fee</td>
-        <td>₹{{ "%.2f"|format(annual) }}</td>
-      </tr>
-      {% endif %}
-
-      {% if tuition > 0 %}
-      <tr>
-        <td>Tuition Fee</td>
-        <td>₹{{ "%.2f"|format(tuition) }}</td>
-      </tr>
-      {% endif %}
-
-      {% if transport > 0 %}
-      <tr>
-        <td>Transport Fee</td>
-        <td>₹{{ "%.2f"|format(transport) }}</td>
-      </tr>
-      {% endif %}
-
-      {% if devl > 0 %}
-      <tr>
-        <td>Development Fee</td>
-        <td>₹{{ "%.2f"|format(devl) }}</td>
-      </tr>
-      {% endif %}
-
-      {% if eclass > 0 %}
-      <tr>
-        <td>E-Class Fee</td>
-        <td>₹{{ "%.2f"|format(eclass) }}</td>
-      </tr>
-      {% endif %}
-
-      {% if science > 0 %}
-      <tr>
-        <td>Science Fee</td>
-        <td>₹{{ "%.2f"|format(science) }}</td>
-      </tr>
-      {% endif %}
-
-      {% if computer > 0 %}
-      <tr>
-        <td>Computer Fee</td>
-        <td>₹{{ "%.2f"|format(computer) }}</td>
-      </tr>
-      {% endif %}
-
-      {% if kgarten > 0 %}
-      <tr>
-        <td>K.Garten Fee</td>
-        <td>₹{{ "%.2f"|format(kgarten) }}</td>
-      </tr>
-      {% endif %}
-
+    {% set labels = {"admission_fee":"Admission Fee","annual_fee":"Annual Fee","tuition_fee":"Tuition Fee","transport_fee":"Transport Fee","devl_fee":"Development Fee","eclass":"E-Class Fee","science":"Science Fee","computer":"Computer Fee","kgarten":"K.Garten Fee"} %}
+    <table><tr><th>Fee Head</th><th>Amount</th></tr>
+    {% for key,value in ht.items() %}{% if value|float > 0 %}
+    <tr><td>{{ (head_labels|default({},true)).get(key,labels.get(key,key|replace('_',' ')|title)) }}</td><td>₹{{ "%.2f"|format(value|float) }}</td></tr>
+    {% endif %}{% endfor %}
       <tr>
         <th>FEE TOTAL</th>
         <td>₹{{ "%.2f"|format(month_total|float) }}</td>

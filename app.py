@@ -73,6 +73,7 @@ button:hover{filter:brightness(1.08);transform:translateY(-1px)}
 <body>
 <div class="box">
 <div class="form-head"><div class="head-icon">🎓</div><div><h2>New Student Admission</h2><p class="sub">Enter student, parent and fee information</p></div></div>
+{% if upcoming %}<p>Upcoming session: {% for a in upcoming %}<a href="{{url_for('master_bp.planned_admission',academic_session=a.session_name)}}">{{a.session_name}} New Admission</a> &nbsp; {% endfor %}</p>{% endif %}
 <form method="post"
 action="{{ url_for('master_bp.save_master') }}"
 enctype="multipart/form-data">
@@ -348,6 +349,7 @@ def index():
     return render_template_string(
         FORM_HTML,
         fee_data=fee_data,
+        upcoming=list(master_collection.database.academic_sessions.find({"school_id":session.get("school_id") or "SCHOOL001","status":"Upcoming"})) if session.get("role")=="admin" else [],
         transports=transports
     )
 # ================= SAVE =================
@@ -702,5 +704,98 @@ def student_photo(adm_code):
     if not session.get("user") or session.get("role") not in ("admin", "clerk"):
         abort(403)
     return photo_response(photos, adm_code)
+
+PLANNED_FORM = '\n<!DOCTYPE html>\n<html>\n<head>\n<title>New Admission</title>\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<style>\n*{box-sizing:border-box}\nbody{font-family:Arial,sans-serif;background:linear-gradient(135deg,#eaf1fb,#f7f9fc);margin:0;padding:28px 16px;color:#243247}\n.box{max-width:1120px;margin:auto;background:#fff;padding:30px;border-radius:18px;box-shadow:0 12px 40px #17365d18;border:1px solid #e7edf5}\n.form-head{display:flex;align-items:center;gap:14px;padding-bottom:18px;margin-bottom:22px;border-bottom:1px solid #e8edf4}\n.head-icon{width:52px;height:52px;border-radius:15px;background:#eaf2ff;display:grid;place-items:center;font-size:27px}\nh2{color:#17365d;margin:0;font-size:25px}.sub{color:#718096;font-size:13px;margin:5px 0 0}\n.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}\n.field label{display:block;font-weight:700;font-size:12px;color:#46566d;margin-bottom:7px;letter-spacing:.2px}\ninput,select{width:100%;padding:11px 12px;border:1px solid #d8e0eb;border-radius:9px;background:#fbfcfe;color:#26364b;font-size:14px;outline:none;transition:.2s}\ninput:focus,select:focus{border-color:#3977c9;background:#fff;box-shadow:0 0 0 3px #3977c91a}\n.full{grid-column:1/-1}\n.section-title{grid-column:1/-1;margin:17px 0 0;padding:11px 14px;background:#f0f5fc;border-left:4px solid #2d65a5;border-radius:8px;color:#17365d;font-weight:700;font-size:14px}\n.parent-wrap{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:15px}\n.parent-card{padding:17px;border:1px solid #e0e8f2;border-radius:13px;background:#fcfdff}\n.parent-card h3{margin:0 0 14px;color:#17365d;font-size:15px;display:flex;align-items:center;gap:8px}\n.parent-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}\n.parent-grid .field:first-child{grid-column:1/-1}\n.save-row{grid-column:1/-1;margin-top:12px}\nbutton{background:linear-gradient(135deg,#17365d,#2868a8);color:white;border:0;padding:13px 25px;border-radius:9px;cursor:pointer;font-weight:700;font-size:14px;box-shadow:0 5px 12px #17365d25}\nbutton:hover{filter:brightness(1.08);transform:translateY(-1px)}\n.photo-preview{display:none;width:100px;height:110px;object-fit:cover;margin-top:9px;border:1px solid #d5deea;border-radius:10px}\n@media(max-width:760px){body{padding:12px}.box{padding:18px}.grid{grid-template-columns:1fr 1fr}.parent-wrap{grid-template-columns:1fr}.section-title{grid-column:1/-1}}\n@media(max-width:480px){.grid,.parent-grid{grid-template-columns:1fr}.parent-grid .field:first-child{grid-column:auto}.full{grid-column:1/-1}.form-head{align-items:flex-start}.box{padding:15px}}\n</style>\n</head>\n<body>\n<div class="box">\n<div class="form-head"><div class="head-icon">🎓</div><div><h2>New Student Admission</h2><p class="sub">Upcoming session {{selected}} — planning only</p></div></div>\n<form method="post"\naction="{{ url_for(\'master_bp.save_planned\') }}"\nenctype="multipart/form-data">\n<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><div class="grid">\n<div class="section-title">👨\u200d🎓 Student Information</div>\n<!-- NAME -->\n<div class="field">\n<label>Student Name</label>\n<input name="student_name" required>\n</div>\n<!-- PHOTO AFTER NAME -->\n<div class="field">\n<label>Student Photo</label>\n<input type="file" id="photo" name="photo" accept="image/*">\n<img id="photoPreview" class="photo-preview">\n</div>\n<div class="field">\n<label>Class</label>\n<select id="class" name="class" required>\n<option value="">-- Select Class --</option>\n{% for c in fee_data %}\n<option value="{{ c }}">{{ c }}</option>\n{% endfor %}\n</select>\n</div>\n<div class="field">\n<label>Section</label>\n<select name="sec" required>\n<option value="">-- Select Section --</option>\n<option>A</option>\n<option>B</option>\n<option>C</option>\n</select>\n</div>\n<div class="field">\n<label>Category</label>\n<select name="catg">\n<option value="">-- Select Category --</option>\n<option>GEN</option>\n<option>OBC</option>\n<option>SC</option>\n<option>ST</option>\n</select>\n</div>\n<div class="field">\n<label>Gender</label>\n<select name="gender">\n<option value="">-- Select Gender --</option>\n<option>Male</option>\n<option>Female</option>\n<option>Other</option>\n</select>\n</div>\n<div class="field">\n<label>Date of Admission</label>\n<input type="date" name="doa">\n</div>\n<div class="field">\n<label>Contact</label>\n<input name="contact">\n</div>\n<div class="field">\n<label>Date of Birth</label>\n<input type="date" name="dob">\n</div>\n<div class="field">\n<label>Roll No.</label>\n<input name="roll_no">\n</div>\n<div class="field">\n<label>Student Aadhaar Number</label>\n<input name="aadhaar_no" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" title="Enter 12 digit Aadhaar number">\n</div>\n<div class="field">\n<label>Religion</label>\n<select name="religion">\n<option value="">-- Select Religion --</option>\n<option>Hindu</option>\n<option>Sikh</option>\n<option>Muslim</option>\n<option>Christian</option>\n<option>Jain</option>\n<option>Other</option>\n</select>\n</div>\n<div class="field">\n<label>Bus Number</label>\n<input name="bus_number">\n</div>\n<div class="section-title">👪 Parent / Guardian Details</div>\n<div class="parent-wrap">\n<div class="parent-card">\n<h3>👨 Father Details</h3>\n<div class="parent-grid">\n<div class="field"><label>Father Name</label><input name="father_name"></div>\n<div class="field"><label>Occupation</label><input name="father_occupation"></div>\n<div class="field"><label>Aadhaar Number</label><input name="father_aadhaar" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" title="Enter 12 digit Aadhaar number"></div>\n<div class="field"><label>Monthly Salary</label><input name="father_salary" type="number" min="0" step="0.01"></div>\n<div class="field"><label>Education</label><input name="father_education"></div>\n</div>\n</div>\n<div class="parent-card">\n<h3>👩 Mother Details</h3>\n<div class="parent-grid">\n<div class="field"><label>Mother Name</label><input name="mother_name"></div>\n<div class="field"><label>Occupation</label><input name="mother_occupation"></div>\n<div class="field"><label>Aadhaar Number</label><input name="mother_aadhaar" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" title="Enter 12 digit Aadhaar number"></div>\n<div class="field"><label>Monthly Salary</label><input name="mother_salary" type="number" min="0" step="0.01"></div>\n<div class="field"><label>Education</label><input name="mother_education"></div>\n</div>\n</div>\n</div>\n<div class="section-title">👧 Sibling Details</div>\n<div class="field">\n<label>Sibling Name</label>\n<input name="sibling_name">\n</div>\n<div class="field">\n<label>Sibling Class</label>\n<input name="sibling_class">\n</div>\n<div class="section-title">📍 Address</div>\n<div class="field full">\n<label>Address</label>\n<input name="address">\n</div>\n<div class="section-title">Fee Structure</div>\n<div class="field"><label>Transport Stand</label><select name="transport_stand" id="stand"><option value="NIL">No Transport</option>{% for t in transports %}<option value="{{t.stand}}">{{t.stand}}</option>{% endfor %}</select></div>\n<div class="field"><label>Annual Discount (₹)</label><input type="number" name="discount" id="discount" min="0" step="0.01" value="0"></div>\n<div class="full"><table style="width:100%;text-align:left"><thead><tr><th>Fee Head</th><th>Amount</th><th>Units</th><th>Annual</th></tr></thead><tbody id="fees"></tbody></table><h3>Total: ₹ <span id="total">0.00</span></h3></div>\n<div class="save-row"><button>Save Planned Admission</button></div></div></form></div>\n<script>\nconst data={{fee_data|tojson}}, routes={{rates|tojson}}, transport={{transport_head|tojson}};\nfunction calc(){\n const rows=[...(data[document.getElementById(\'class\').value]||[])];\n if(transport) rows.push({...transport,amount:routes[document.getElementById(\'stand\').value]||0});\n let total=0;const body=document.getElementById(\'fees\');body.replaceChildren();\n for(const h of rows){const cents=Math.round(h.amount*100);const annual=h.percent.reduce((a,p)=>a+Math.round(cents*p/100),0)/100;total+=annual;\n const tr=body.insertRow();for(const v of [h.name,h.amount.toFixed(2),h.percent.reduce((a,p)=>a+p,0)/100,annual.toFixed(2)])tr.insertCell().textContent=v;}\n document.getElementById(\'total\').textContent=Math.max(0,total-(Number(document.getElementById(\'discount\').value)||0)).toFixed(2);\n}\ndocument.querySelectorAll(\'select,#discount\').forEach(x=>x.addEventListener(\'input\',calc));calc();\ndocument.getElementById(\'photo\').addEventListener(\'change\',function(){const p=document.getElementById(\'photoPreview\');if(this.files[0]){p.src=URL.createObjectURL(this.files[0]);p.style.display=\'block\';}});\n</script></body></html>'
+
+# ================= UPCOMING SESSION ADMISSION =================
+from datetime import timezone
+from dynamic_structure import money, annual
+from pymongo.errors import PyMongoError
+
+def planned_scope(selected):
+    if not session.get("user") or session.get("role") != "admin":
+        abort(403)
+    sid = session.get("school_id") or "SCHOOL001"
+    db = master_collection.database
+    if not db.academic_sessions.find_one({"school_id":sid,"session_name":selected,"status":"Upcoming"}):
+        raise ValueError("Select an upcoming academic session.")
+    return db, {"school_id":sid,"academic_session":selected}
+
+def planned_config(db, scope):
+    heads = list(db.fee_heads.find({**scope,"active":True}))
+    required = {h["code"] for h in heads if h["code"]!="transport_fee"}
+    structures = {r["class_name"]:r["amounts"] for r in db.fee_structures.find(scope) if heads and r.get("amounts") and required.issubset(r["amounts"])}
+    transport = next((h for h in heads if h["code"]=="transport_fee"),None)
+    routes = list(db.transport_fee_structures.find({**scope,"active":True})) if transport else []
+    return heads, structures, transport, routes
+
+@master_bp.route("/planned", methods=["GET"])
+def planned_admission():
+    try:
+        selected=request.args.get("academic_session","")
+        db, scope=planned_scope(selected)
+        heads, structures, transport, routes=planned_config(db,scope)
+        if not structures:
+            return "Save complete class fee structures first.",400
+        def row(h,amount):
+            return {"name":h["name"],"amount":money(amount),"percent":list(h["month_percent"].values())}
+        data={c:[row(h,a[h["code"]]) for h in heads if h["code"]!="transport_fee"] for c,a in structures.items()}
+        return render_template_string(PLANNED_FORM,selected=selected,csrf=session.setdefault("planned_admission_csrf",secrets.token_urlsafe(32)),fee_data=data,transports=routes,rates={r["stand"]:money(r["charges"]) for r in routes},transport_head=row(transport,0) if transport else None)
+    except ValueError as e:
+        return str(e),400
+
+@master_bp.route("/planned/save",methods=["POST"])
+def save_planned():
+    try:
+        selected=request.form.get("academic_session","")
+        db,scope=planned_scope(selected)
+        if not secrets.compare_digest(session.get("planned_admission_csrf","!"),request.form.get("csrf","")):
+            abort(403)
+        heads,structures,transport,routes=planned_config(db,scope)
+        cls=request.form.get("class","")
+        sec=request.form.get("sec","")
+        name=request.form.get("student_name","").strip()
+        stand=request.form.get("transport_stand","NIL")
+        if cls not in structures or sec not in ("A","B","C","D","E") or not name:
+            raise ValueError("Enter student name, valid class and section.")
+        rate=0
+        if stand!="NIL":
+            route=next((r for r in routes if r["stand"]==stand),None)
+            if not route:
+                raise ValueError("Invalid transport stand.")
+            rate=money(route["charges"])
+        fees={}
+        for h in heads:
+            k=h["code"]
+            amount=rate if k=="transport_fee" else money(structures[cls][k])
+            fees[k]={"name":h["name"],"amount":amount,"month_percent":h["month_percent"],"annual":annual(amount,h["month_percent"])}
+        gross=money(sum(h["annual"] for h in fees.values()))
+        discount=money(request.form.get("discount","0"))
+        if discount>gross:
+            raise ValueError("Discount exceeds total fee.")
+        total=money(gross-discount)
+        fields="student_name catg gender father_name mother_name address contact doa dob roll_no aadhaar_no religion bus_number father_occupation father_aadhaar father_education mother_occupation mother_aadhaar mother_education sibling_name sibling_class".split()
+        profile={k:request.form.get(k,"").strip() for k in fields}
+        for k in ("father_salary","mother_salary"):
+            profile[k]=money(request.form.get(k) or 0)
+        if profile["doa"]:
+            profile["doa"]=datetime.strptime(profile["doa"],"%Y-%m-%d").strftime("%d-%m-%Y")
+        col=db.student_sessions
+        col.create_index([("school_id",1),("academic_session",1),("adm_code",1)],unique=True)
+        while True:
+            r=counters_collection.find_one_and_update({"_id":"adm_code"},{"$inc":{"seq":1}},upsert=True,return_document=ReturnDocument.AFTER)
+            adm=f"ADM-{r['seq']:04d}"
+            if not master_collection.find_one({"adm_code":adm}) and not col.find_one({"adm_code":adm}):
+                break
+        password=secrets.token_urlsafe(12)
+        photo=request.files.get("photo")
+        photo_path=save_photo(photos,photo,adm) if photo and photo.filename else None
+        doc={**profile,**scope,"adm_code":adm,"class":cls,"sec":sec,"fee_heads":fees,"transport_stand":stand,"transport_charges":rate,"discount":discount,"gross_fee":gross,"total_fee":total,"previous_pending_fee":0,"paid_fee":0,"balance_fee":total,"status":"Planned","admission_type":"New","photo":photo_path,"password_hash":generate_password_hash(password),"created_at":datetime.now(timezone.utc),"created_by":session["user"]}
+        col.insert_one(doc)
+        return render_template_string("<h2>Planned admission saved</h2><p>Session: {{s}}</p><p>Admission: {{a}}</p><p>Student: {{n}}</p><p>Total fee: ₹{{t}}</p><p>Future parent password: {{p}}</p><p>Keep this password securely. Login and fee collection are not enabled until activation.</p><button onclick='window.print()'>Print</button> <a href='{{url_for(\"master_bp.index\")}}'>New Admission</a>",s=selected,a=adm,n=name,t=total,p=password),200,{"Cache-Control":"no-store"}
+    except (ValueError,KeyError,TypeError) as e:
+        return str(e),400
+    except PyMongoError:
+        return "Database save failed. Check planned records before retrying.",503
 
 app.register_blueprint(master_bp)

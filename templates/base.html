@@ -143,8 +143,6 @@
 
                 <div class="collapse" id="utilsMenu">
                     <ul class="list-unstyled ms-3">
-                        <li><a class="nav-link text-white" href="{{ url_for('feestru_bp.structure_home') }}"
-                                target="contentFrame">💰 Fee Structure</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_home') }}"
                                 target="contentFrame">🚍 Transport Master</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('student_crud_bp.home') }}"
@@ -190,6 +188,7 @@
 
                 <div class="collapse" id="transportMenu">
                     <ul class="list-unstyled ms-3">
+                        <li><a class="nav-link text-white" href="{{ url_for('transport_bp.student_transport') }}" target="contentFrame">Student Transport Management</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_home') }}"
                                 target="contentFrame">🚌 Transport Master</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_report') }}"
@@ -206,6 +205,21 @@
 
                 <div class="collapse" id="managementMenu">
                     <ul class="list-unstyled ms-3">
+                        <li><a class="nav-link text-white" href="{{ url_for('school_settings.index') }}" target="contentFrame">School Settings</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('academic_sessions.index') }}" target="contentFrame">📅 Academic Session</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('fee_heads.index') }}" target="contentFrame">📋 Fee Head Master</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('dynamic_structure.index') }}" target="contentFrame">💰 Fee Structure</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('transport_settings.index') }}" target="contentFrame">🚌 Transport Fee Settings</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('student_promotion.index') }}" target="contentFrame">🎓 Student Promotion</a></li>
+                        <li>
+                            <a class="nav-link text-white" href="{{ url_for('static', filename='images/CGL.PDF') }}"
+                                target="contentFrame">
+                                📚 Syllabus
+                            </a>
+                        </li>
+                        <li><a class="nav-link text-white" href="{{ url_for('homework_bp.homework_home') }}"
+                                target="contentFrame">📝 Homework</a></li>
+                        
 
 
 
@@ -239,14 +253,6 @@
                     Communication</a>
                 <div class="collapse" id="communicationMenu">
                     <ul class="list-unstyled ms-3">
-                        <li>
-                            <a class="nav-link text-white" href="{{ url_for('static', filename='images/CGL.PDF') }}"
-                                target="contentFrame">
-                                📚 Syllabus
-                            </a>
-                        </li>
-                        <li><a class="nav-link text-white" href="{{ url_for('homework_bp.homework_home') }}"
-                                target="contentFrame">📝 Homework</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#notice"
                                 target="contentFrame">📋 Notice Board</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#circular"

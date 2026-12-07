@@ -177,7 +177,8 @@
 
 <body>
   <div class="card">
-    <h2>Fee Entry</h2>
+    <h2>Fee Entry — 2027–2028</h2>
+    {% if request.args.get("error") %}<div class="error">{{ request.args.get("error") }}</div>{% endif %}
     {% with messages=get_flashed_messages(with_categories=true) %}{% for category,msg in messages %}<div
       class="{{'error' if category=='error' else 'success'}}">{{msg}}</div>{% endfor %}{% endwith %}
     <label><b>Search Student</b></label>
@@ -213,9 +214,9 @@
     </div>
   </div>
   <script>
-    window.FEE_URLS = { autocomplete: "{{url_for('fee_entry_bp.autocomplete')}}", details: "{{url_for('fee_entry_bp.student_details')}}", monthTotal: "{{url_for('fee_entry_bp.month_total')}}", months: "{{url_for('fee_entry_bp.all_months')}}", pay: "{{url_for('fee_entry_bp.api_pay')}}" };
+    window.FEE_URLS = { autocomplete: {{url_for('fee_entry_bp.autocomplete')|tojson}}, details: {{url_for('fee_entry_bp.student_details')|tojson}}, months: {{url_for('fee_entry_bp.all_months')|tojson}}, pay: {{url_for('fee_entry_bp.receive_payment')|tojson}} }; window.FEE_CSRF = {{csrf|tojson}};
   </script>
-  <script src="{{url_for('static',filename='fee_entry.js', v='photo1')}}"></script>
+  <script src="{{url_for('static',filename='fee_entry.js', v='dynamic2027v2')}}"></script>
 </body>
 
 </html>
