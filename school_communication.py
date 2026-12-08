@@ -1,3 +1,4 @@
+from academic_scope import academic_scope
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify, current_app, session, abort, render_template, redirect, url_for
 from itsdangerous import URLSafeTimedSerializer
@@ -22,8 +23,8 @@ def manage():
         abort(403)
     school = session.get('school_id') or 'SCHOOL001'
     db = master_collection.database
-    scope = {'school_id':school}
-    roster = [s for s in master_collection.find({}, {'adm_code':1,'student_name':1,'school_id':1,'class':1,'class_id':1}) if school_id(s)==school]
+    scope = academic_scope()
+    roster = [s for s in db.student_sessions.find(dict(scope, status='Active'), {'adm_code':1,'student_name':1,'school_id':1,'class':1,'class_id':1}) if school_id(s)==school]
     students = {str(s['_id']):s for s in roster}
     selected = request.values.get('student', '')
     token = session.setdefault('communication_csrf', secrets.token_urlsafe(32))
@@ -61,7 +62,8 @@ def teacher_communication(kind):
         abort(403)
     if kind not in ('notice', 'circular', 'chat'):
         abort(404)
-    school = session.get('school_id')
+    scope = academic_scope()
+    school = scope['school_id']
     cls = str(session.get('teacher_class') or '').strip().casefold()
     sec = str(session.get('teacher_section') or '').strip().casefold()
     if not school or not cls or not sec:
@@ -71,7 +73,7 @@ def teacher_communication(kind):
     students, announcements, messages = {}, [], []
     selected = request.form.get('student', '') if request.method == 'POST' else request.args.get('student', '')
     if kind == 'chat':
-        for student in master_collection.find({}, {'adm_code':1,'student_name':1,'school_id':1,'class':1,'class_id':1,'section':1,'sec':1,'sec_id':1}):
+        for student in db.student_sessions.find(dict(scope, status='Active'), {'adm_code':1,'student_name':1,'school_id':1,'class':1,'class_id':1,'section':1,'sec':1,'sec_id':1}):
             if school_id(student) != school:
                 continue
             if str(student.get('class') or student.get('class_id') or '').strip().casefold() != cls:
@@ -87,12 +89,12 @@ def teacher_communication(kind):
             body = clean(request.form.get('body'), 2000)
             if not selected or not body:
                 abort(400)
-            db['school_messages'].insert_one(dict(school_id=school, student_id=selected, body=body, sender='school', teacher_user=session['user'], created=stamp(), read=False))
+            db['school_messages'].insert_one(dict(scope, student_id=selected, body=body, sender='school', teacher_user=session['user'], created=stamp(), read=False))
             return redirect(url_for('school_communication.teacher_communication', kind='chat', student=selected))
         if selected:
-            messages = list(db['school_messages'].find(dict(school_id=school, student_id=selected)).sort('created', -1).limit(200))[::-1]
+            messages = list(db['school_messages'].find(dict(scope, student_id=selected)).sort('created', -1).limit(200))[::-1]
     else:
         if request.method == 'POST':
             abort(405)
-        announcements = [a for a in db['school_announcements'].find(dict(school_id=school, active=True, kind=kind)).sort('created', -1) if str(a.get('class') or '').strip().casefold() in ('', 'all', cls)][:200]
+        announcements = [a for a in db['school_announcements'].find(dict(scope, active=True, kind=kind)).sort('created', -1) if str(a.get('class') or '').strip().casefold() in ('', 'all', cls)][:200]
     return render_template('teacher_communication.html', kind=kind, students=students, selected=selected, announcements=announcements, messages=messages, csrf=token)
