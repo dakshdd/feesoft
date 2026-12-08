@@ -34,9 +34,6 @@ def teacher_login():
             "active": True
         })
 
-        print("\n========== LOGIN ==========")
-        print("USERNAME:", repr(username))
-        print("USER:", user)
 
         if not user:
             flash("Teacher user account not found.", "danger")
@@ -45,8 +42,6 @@ def teacher_login():
         teacher_class = str(user.get("class_id", "")).strip()
         teacher_section = str(user.get("sec_id", "")).strip()
 
-        print("CLASS_ID:", repr(teacher_class))
-        print("SEC_ID:", repr(teacher_section))
 
         if not teacher_class:
             flash("Class not assigned to this teacher.", "danger")
@@ -67,17 +62,12 @@ def teacher_login():
         session["teacher_class"] = teacher_class
         session["teacher_section"] = teacher_section
 
-        session["school_id"] = user.get("school_id", "SCH001")
+        session["school_id"] = user.get("school_id") or "SCHOOL001"
         session["role"] = "teacher"
 
         session.permanent = True
         session.modified = True
 
-        print("\n========== SESSION SAVED ==========")
-        print(dict(session))
-        print("CLASS:", repr(session["teacher_class"]))
-        print("SECTION:", repr(session["teacher_section"]))
-        print("===================================\n")
 
         flash("Login Successful!", "success")
         return redirect(url_for("teacher_login_bp.teacher_dashboard"))
@@ -91,11 +81,6 @@ def teacher_dashboard():
     if not session.get("teacher_logged_in"):
         return redirect(url_for("teacher_login_bp.teacher_login"))
 
-    print("\n========== DASHBOARD SESSION ==========")
-    print(dict(session))
-    print("CLASS:", repr(session.get("teacher_class")))
-    print("SECTION:", repr(session.get("teacher_section")))
-    print("=======================================\n")
 
     return render_template(
         "teacher_dashboard.html",

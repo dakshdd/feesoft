@@ -1,3 +1,4 @@
+from academic_scope import academic_scope
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash
 from datetime import datetime
 from bson import ObjectId
@@ -19,10 +20,10 @@ def homework_home():
     if session.get("teacher_logged_in"):
         return redirect(url_for("homework_bp.teacher_homework"))
 
-    if "user" not in session:
+    if session.get("role") != "admin" or not session.get("user"):
         return redirect(url_for("login"))
 
-    q = {}
+    q = academic_scope()
 
     if request.args.get("class"):
         q["class"] = request.args["class"]
@@ -60,7 +61,7 @@ def teacher_homework():
     cls = session.get("teacher_class")
     sec = session.get("teacher_section")
 
-    q = {
+    q = {**academic_scope(),
         "class": cls,
         "section": sec
     }
@@ -93,7 +94,7 @@ def teacher_homework_add():
         flash("Please fill all required fields.", "danger")
         return redirect(url_for("homework_bp.teacher_homework"))
 
-    homework_col.insert_one({
+    homework_col.insert_one({**academic_scope(),
         "class": session.get("teacher_class"),
         "section": session.get("teacher_section"),
         "subject": f["subject"].strip(),
@@ -114,7 +115,7 @@ def teacher_homework_edit(id):
     if not session.get("teacher_logged_in"):
         return redirect(url_for("teacher_login_bp.teacher_login"))
 
-    q = {
+    q = {**academic_scope(),
         "_id": ObjectId(id),
         "class": session.get("teacher_class"),
         "section": session.get("teacher_section")
@@ -131,7 +132,7 @@ def teacher_homework_edit(id):
         f = request.form
 
         homework_col.update_one(
-            {"_id": ObjectId(id)},
+            {**q},
             {"$set": {
                 "subject": f["subject"].strip(),
                 "description": f["description"].strip(),
@@ -145,7 +146,7 @@ def teacher_homework_edit(id):
         return redirect(url_for("homework_bp.teacher_homework"))
 
     data = list(
-        homework_col.find({
+        homework_col.find({**academic_scope(),
             "class": session.get("teacher_class"),
             "section": session.get("teacher_section")
         }).sort("given_date", -1)
@@ -169,7 +170,7 @@ def teacher_homework_delete(id):
     if not session.get("teacher_logged_in"):
         return redirect(url_for("teacher_login_bp.teacher_login"))
 
-    homework_col.delete_one({
+    homework_col.delete_one({**academic_scope(),
         "_id": ObjectId(id),
         "class": session.get("teacher_class"),
         "section": session.get("teacher_section")
@@ -183,12 +184,12 @@ def teacher_homework_delete(id):
 @homework_bp.route("/homework/add", methods=["POST"])
 def homework_add():
 
-    if "user" not in session:
+    if session.get("role") != "admin" or not session.get("user"):
         return redirect(url_for("login"))
 
     f = request.form
 
-    homework_col.insert_one({
+    homework_col.insert_one({**academic_scope(),
         "class": f["class"],
         "section": f["section"],
         "subject": f["subject"].strip(),
@@ -206,11 +207,11 @@ def homework_add():
 @homework_bp.route("/homework/edit/<id>", methods=["GET", "POST"])
 def homework_edit(id):
 
-    if "user" not in session:
+    if session.get("role") != "admin" or not session.get("user"):
         return redirect(url_for("login"))
 
     oid = ObjectId(id)
-    h = homework_col.find_one({"_id": oid})
+    h = homework_col.find_one({**academic_scope(), "_id": oid})
 
     if not h:
         flash("Homework not found.", "danger")
@@ -221,7 +222,7 @@ def homework_edit(id):
         f = request.form
 
         homework_col.update_one(
-            {"_id": oid},
+            {**academic_scope(), "_id": oid},
             {"$set": {
                 "class": f["class"],
                 "section": f["section"],
@@ -239,7 +240,7 @@ def homework_edit(id):
     return render_template(
         "homework.html",
         school=get_school(),
-        homework=list(homework_col.find().sort("given_date", -1)),
+        homework=list(homework_col.find(academic_scope()).sort("given_date", -1)),
         classes=CLASSES,
         edit=h,
         teacher=False
@@ -250,10 +251,10 @@ def homework_edit(id):
 @homework_bp.route("/homework/delete/<id>")
 def homework_delete(id):
 
-    if "user" not in session:
+    if session.get("role") != "admin" or not session.get("user"):
         return redirect(url_for("login"))
 
-    homework_col.delete_one({"_id": ObjectId(id)})
+    homework_col.delete_one({**academic_scope(),"_id": ObjectId(id)})
 
     flash("Homework deleted.", "success")
     return redirect(url_for("homework_bp.homework_home"))

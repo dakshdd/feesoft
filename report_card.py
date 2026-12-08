@@ -1,3 +1,4 @@
+from academic_scope import academic_scope, roster_scope
 from flask import Blueprint, render_template, redirect, url_for, request, session
 from db import master_col
 
@@ -47,18 +48,18 @@ def report_card_home():
     if admin_required():
         cls = request.args.get("class", "").strip()
         sec = request.args.get("section", "").strip()
-        classes = list(dict.fromkeys(CLASSES + sorted(str(v) for v in master_col.distinct("class") if v)))
-        sections = list(dict.fromkeys(SECTIONS + sorted(str(v) for v in master_col.distinct("sec") if v)))
+        classes = list(dict.fromkeys(CLASSES + sorted(str(v) for v in master_col.database.student_sessions.distinct("class",roster_scope()) if v)))
+        sections = list(dict.fromkeys(SECTIONS + sorted(str(v) for v in master_col.database.student_sessions.distinct("sec",roster_scope()) if v)))
     elif teacher_required():
         cls = str(session.get("teacher_class", "")).strip()
         sec = str(session.get("teacher_section", "")).strip()
         classes, sections = CLASSES, SECTIONS
     else:
         return redirect(url_for("login"))
-    students = list(master_col.find({"class": cls, "sec": sec}).sort("student_name", 1)) if cls and sec else []
-    exams = sorted({m["exam"] for student in students for m in mc.find({
+    students = list(master_col.database.student_sessions.find({**roster_scope(),"class": cls, "sec": sec}).sort("student_name", 1)) if cls and sec else []
+    exams = sorted({m["exam"] for student in students for m in mc.find({**academic_scope(),
         "adm_code": student.get("adm_code"),
-        "school_id": student.get("school_id", session.get("school_id", "SCH001"))
+        **academic_scope()
     }) if isinstance(m.get("exam"), str) and m["exam"].strip() and student.get("adm_code")})
     return render_template("report_card.html", students=students, exams=exams,
         classes=classes, sections=sections, selected_class=cls, selected_section=sec,
@@ -74,7 +75,7 @@ def view_report_card(adm_code):
 
     if admin_required():
 
-        student = master_col.find_one({
+        student = master_col.database.student_sessions.find_one({**roster_scope(),
             "adm_code": adm_code
         })
 
@@ -89,7 +90,7 @@ def view_report_card(adm_code):
         cls = str(session.get("teacher_class", "")).strip()
         sec = str(session.get("teacher_section", "")).strip()
 
-        student = master_col.find_one({
+        student = master_col.database.student_sessions.find_one({**roster_scope(),
             "adm_code": adm_code,
             "class": cls,
             "sec": sec
@@ -106,7 +107,7 @@ def view_report_card(adm_code):
     exam = request.args.get("exam", "").strip()
 
     exam_docs = list(
-        mc.find({
+        mc.find({**academic_scope(),
             "adm_code": adm_code
         })
     )
@@ -121,13 +122,10 @@ def view_report_card(adm_code):
         exam = exams[0]
 
     marks = list(
-        mc.find({
+        mc.find({**academic_scope(),
             "adm_code": adm_code,
             "exam": exam,
-            "school_id": student.get(
-                "school_id",
-                session.get("school_id", "SCH001")
-            )
+            **academic_scope()
         }).sort("subject", 1)
     )
 
@@ -173,7 +171,7 @@ def print_all_report_cards():
     exam = request.args.get("exam", "").strip()
 
     students = list(
-        master_col.find({
+        master_col.database.student_sessions.find({**roster_scope(),
             "class": cls,
             "sec": sec
         }).sort("student_name", 1)
@@ -183,7 +181,7 @@ def print_all_report_cards():
 
     if not exam:
 
-        first = mc.find_one({
+        first = mc.find_one({**academic_scope(),
             "class": cls,
             "section": sec,
             "exam": {"$exists": True}
@@ -197,13 +195,10 @@ def print_all_report_cards():
     for student in students:
 
         marks = list(
-            mc.find({
+            mc.find({**academic_scope(),
                 "adm_code": student.get("adm_code"),
                 "exam": exam,
-                "school_id": student.get(
-                    "school_id",
-                    session.get("school_id", "SCH001")
-                )
+                **academic_scope()
             }).sort("subject", 1)
         )
 
@@ -237,21 +232,21 @@ def examination_analysis(mode):
     cls = request.args.get('class', '').strip()
     sec = request.args.get('section', '').strip()
     exam = request.args.get('exam', '')
-    classes = list(dict.fromkeys(CLASSES + sorted(str(v) for v in master_col.distinct('class') if v)))
-    sections = list(dict.fromkeys(SECTIONS + sorted(str(v) for v in master_col.distinct('sec') if v)))
+    classes = list(dict.fromkeys(CLASSES + sorted(str(v) for v in master_col.database.student_sessions.distinct('class',roster_scope()) if v)))
+    sections = list(dict.fromkeys(SECTIONS + sorted(str(v) for v in master_col.database.student_sessions.distinct('sec',roster_scope()) if v)))
     school_id = session.get('school_id') or 'SCHOOL001'
     students = []
     if cls in classes and sec in ['', *sections]:
-        query = {'class': cls, '$or': [{'school_id': school_id}, {'school_id': {'$in': [None, '']}}]}
+        query = {**roster_scope(), 'class': cls}
         if sec:
             query['sec'] = sec
-        students = list(master_col.find(query).sort('student_name', 1))
+        students = list(master_col.database.student_sessions.find(query).sort('student_name', 1))
     mc = master_col.database['marks']
     records = {}
     for s in students:
         adm = s.get('adm_code')
         if adm:
-            records[adm] = list(mc.find({'adm_code': adm, 'school_id': school_id}))
+            records[adm] = list(mc.find({**academic_scope(),'adm_code': adm, 'school_id': school_id}))
     exams = sorted({str(m['exam']) for docs in records.values() for m in docs if m.get('exam')})
     if exam not in exams:
         exam = ''

@@ -1,3 +1,4 @@
+from academic_scope import academic_scope, roster_scope
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash
 from db import master_col
 from datetime import datetime
@@ -26,7 +27,7 @@ def teacher_marks_entry():
     school_id = session.get("school_id", "SCH001")
 
     # Student data: actual master fields are class + sec
-    students = list(master_col.find({
+    students = list(master_col.database.student_sessions.find({**roster_scope(),
         "class": teacher_class,
         "sec": teacher_section
     }).sort("student_name", 1))
@@ -71,13 +72,13 @@ def teacher_marks_entry():
 
             marks_collection.update_one(
                 {
-                    "adm_code": adm_code,
+                    **academic_scope(), "adm_code": adm_code,
                     "exam": exam,
                     "subject": subject
                 },
                 {
                     "$set": {
-                        "school_id": school_id,
+                        **academic_scope(),
                         "adm_code": adm_code,
                         "student_name": student.get("student_name", ""),
                         "class": teacher_class,
@@ -113,7 +114,7 @@ def teacher_marks_entry():
     existing = {}
 
     if exam and subject:
-        rows = marks_collection.find({
+        rows = marks_collection.find({**academic_scope(),
             "class": teacher_class,
             "section": teacher_section,
             "exam": exam,

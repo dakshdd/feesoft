@@ -1,3 +1,4 @@
+from academic_scope import academic_scope, roster_scope
 import os
 from datetime import datetime
 from pymongo import MongoClient
@@ -15,7 +16,7 @@ SECTIONS = ["A", "B", "C"]
 
 
 def attendance_collection():
-    return client["school_db"]["attendance"]
+    return master_collection.database["attendance"]
 
 
 def get_teacher_details():
@@ -88,8 +89,8 @@ def teacher_attendance_students():
     if not student_class or not section:
         return jsonify([])
 
-    students = list(master_collection.find(
-        {"class": student_class, "sec": section},
+    students = list(master_collection.database.student_sessions.find(
+        {**roster_scope(), "class": student_class, "sec": section},
         {
             "_id": 0,
             "adm_code": 1,
@@ -137,7 +138,7 @@ def teacher_attendance_report():
 
     attendance_docs = list(
         attendance_collection().find({
-            "school_id": school_id,
+            **academic_scope(),
             "class": teacher_class,
             "section": teacher_section,
             "date": {
@@ -148,8 +149,8 @@ def teacher_attendance_report():
     )
 
     students = list(
-        master_collection.find({
-            "class": teacher_class,
+        master_collection.database.student_sessions.find({
+            **roster_scope(), "class": teacher_class,
             "sec": teacher_section
         }).sort("adm_code", 1)
     )
@@ -217,9 +218,11 @@ def attendance_entry():
 def get_students():
     student_class = request.args.get("class", "").strip()
     section = request.args.get("section", "").strip()
+    if session.get("teacher_logged_in"):
+        _, student_class, section = get_teacher_details()
 
-    students = list(master_collection.find(
-        {"class": student_class, "sec": section},
+    students = list(master_collection.database.student_sessions.find(
+        {**roster_scope(), "class": student_class, "sec": section},
         {
             "_id": 0,
             "adm_code": 1,
@@ -265,23 +268,24 @@ def save_attendance():
     for stu in data.get("students", []):
         adm_code = str(stu.get("adm_code", "")).strip()
 
-        if not adm_code:
+        student = master_collection.database.student_sessions.find_one({**roster_scope(), "adm_code":adm_code,"class":student_class,"sec":section})
+        if not student or stu.get("status") not in ("P","A","L","Present","Absent","Leave","present","absent","leave"):
             continue
 
         att_col.update_one(
             {
-                "school_id": school_id,
+                **academic_scope(),
                 "date": date,
                 "adm_code": adm_code
             },
             {
                 "$set": {
-                    "school_id": school_id,
+                    **academic_scope(),
                     "date": date,
                     "class": student_class,
                     "section": section,
                     "adm_code": adm_code,
-                    "student_name": stu.get("student_name", ""),
+                    "student_name": student.get("student_name", ""),
                     "status": stu.get("status", "")
                 }
             },
@@ -311,7 +315,7 @@ def load_attendance():
 
     records = list(attendance_collection().find(
         {
-            "school_id": session.get("school_id", "SCH001"),
+            **academic_scope(),
             "date": date,
             "class": student_class,
             "section": section
@@ -340,13 +344,14 @@ def admin_attendance():
 
 @attendance_bp.route("/attendance_view_data")
 def attendance_view_data():
+    if session.get("role") != "admin": abort(403)
     date = request.args.get("date", "").strip()
     student_class = request.args.get("class", "").strip()
     section = request.args.get("section", "").strip()
 
     records = list(attendance_collection().find(
         {
-            "school_id": session.get("school_id", "SCH001"),
+            **academic_scope(),
             "date": date,
             "class": student_class,
             "section": section
@@ -388,7 +393,7 @@ def monthly_attendance_data():
         return jsonify([])
 
     query = {
-        "school_id": session.get("school_id", "SCH001"),
+        **academic_scope(),
         "date": {"$regex": f"^{month}"},
         "class": student_class,
         "section": section
