@@ -6,10 +6,10 @@ from datetime import datetime, timezone
 from flask import Blueprint, session, request, abort, redirect, url_for, render_template_string
 from pymongo.errors import PyMongoError
 from db import school_collection
+from academic_sessions import ensure_active_session
 from fee_heads import DEFAULTS, schedule
 
 dynamic_structure_bp = Blueprint("dynamic_structure", __name__)
-LEGACY = {"admission_fee":"admission","annual_fee":"annual","tuition_fee":"tuition"}
 
 def money(value):
     try:
@@ -41,12 +41,14 @@ def index():
         if school_collection is None:
             raise RuntimeError()
         db = school_collection.database
-        sessions = list(db.academic_sessions.find({"school_id":sid}).sort("start_year",1))
-        selected = request.values.get("academic_session") or next((s["session_name"] for s in sessions if s["status"]=="Upcoming"), sessions[0]["session_name"] if sessions else "")
+        current = ensure_active_session(db, sid)
+        sessions = list(db.academic_sessions.find({"school_id":sid,"start_year":{"$gte":2027}}).sort("start_year",1))
+        selected = request.values.get("academic_session") or current["session_name"]
         target = next((s for s in sessions if s["session_name"]==selected),None)
         if not target:
+            selected = ""
             raise ValueError("Create or select an academic session first.")
-        editable = target["status"]=="Upcoming"
+        editable = target["status"] in ("Active", "Upcoming")
         scope = {"school_id":sid,"academic_session":selected}
         col = db.fee_structures
         col.create_index([("school_id",1),("academic_session",1),("class_key",1)],unique=True)
@@ -70,11 +72,8 @@ def index():
         key = {**scope,"class_key":cls.casefold()}
         doc = col.find_one(key) or {}
         amounts = doc.get("amounts",{})
-        if target["status"]=="Active":
-            active = [h for h in active if h["code"] in LEGACY]
-        if not editable:
-            amounts = {k:legacy.get(cls,{}).get(v,0) for k,v in LEGACY.items()} if target["status"]=="Active" else amounts
-        sources = list(col.find({"school_id":sid},{"academic_session":1,"class_name":1,"class_key":1}).sort("academic_session",1))
+        allowed_sources = [r["session_name"] for r in sessions]
+        sources = list(col.find({"school_id":sid,"academic_session":{"$in":allowed_sources}},{"academic_session":1,"class_name":1,"class_key":1}).sort("academic_session",1))
         if request.method=="POST":
             if not editable:
                 abort(403)
@@ -95,16 +94,13 @@ def index():
                 return redirect(url_for(".index",academic_session=selected,saved=1,**{"class":cls}))
             if action=="copy":
                 source = request.form.get("source","")
-                if source=="legacy":
-                    incoming = {k:legacy.get(cls,{}).get(v,0) for k,v in LEGACY.items()}
-                else:
-                    from bson import ObjectId
-                    if not ObjectId.is_valid(source):
-                        raise ValueError("Select a valid source.")
-                    old = col.find_one({"school_id":sid,"_id":ObjectId(source)})
-                    if not old:
-                        raise ValueError("Source not found.")
-                    incoming = old.get("amounts",{})
+                from bson import ObjectId
+                if not ObjectId.is_valid(source):
+                    raise ValueError("Select a valid source.")
+                old = col.find_one({"school_id":sid,"academic_session":{"$in":allowed_sources},"_id":ObjectId(source)})
+                if not old:
+                    raise ValueError("Source not found.")
+                incoming = old.get("amounts",{})
                 amounts = {h["code"]:money(incoming.get(h["code"],0)) for h in active}
             else:
                 abort(400)
@@ -128,8 +124,8 @@ body{font:14px Arial;background:#f4f6fa;color:#24354a;padding:16px}main{max-widt
 <form method="get"><label>Academic Session <select name="academic_session" onchange="this.form.submit()">{% for s in sessions %}<option value="{{s.session_name}}" {% if s.session_name==selected %}selected{% endif %}>{{s.session_name}} ({{s.status}})</option>{% endfor %}</select></label> <label>Class <select name="class" onchange="this.form.submit()">{% for c in classes %}<option {% if c==cls %}selected{% endif %}>{{c}}</option>{% endfor %}</select></label></form>
 {% if editable %}
 <form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><input type="hidden" name="class" value="{{cls}}"><input name="new_class" required maxlength="40" placeholder="New class name"> <button name="action" value="add">Add Class</button></form>
-<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><input type="hidden" name="class" value="{{cls}}"><select name="source"><option value="legacy">Existing JSON fees for this class</option>{% for s in sources %}<option value="{{s._id}}">{{s.academic_session}} / {{s.class_name}}</option>{% endfor %}</select> <button name="action" value="copy">Load Copy</button> <small>Review and Save to apply.</small></form>
-{% else %}<p>Read-only. Current session shows legacy class fee amounts only.</p>{% endif %}
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><input type="hidden" name="class" value="{{cls}}"><select name="source"><option value="">Select saved fee structure</option>{% for s in sources %}<option value="{{s._id}}">{{s.academic_session}} / {{s.class_name}}</option>{% endfor %}</select> <button name="action" value="copy">Load Copy</button> <small>Review and Save to apply.</small></form>
+{% else %}<p>Read-only. Archived session.</p>{% endif %}
 <form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><input type="hidden" name="class" value="{{cls}}">
 <div class="scroll"><table><thead><tr><th>Fee Head</th><th>Frequency</th><th>Amount per charge (₹)</th><th>Units</th><th>Annual (₹)</th></tr></thead><tbody>
 {% for r in rows %}<tr><td>{{r.name}}</td><td>{{r.frequency}}</td><td><input type="number" name="amount_{{r.code}}" value="{{r.amount}}" min="0" max="100000000" step="0.01" required {% if not editable %}readonly{% endif %} data-percent='{{r.percent|tojson}}' oninput="calc()"></td><td>{{r.units}}</td><td class="annual">{{'%.2f'|format(r.annual)}}</td></tr>{% endfor %}

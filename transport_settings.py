@@ -24,12 +24,12 @@ def index():
         if school_collection is None:
             raise RuntimeError()
         db = school_collection.database
-        sessions = list(db.academic_sessions.find({"school_id":sid}).sort("start_year",1))
-        selected = request.values.get("academic_session") or next((s["session_name"] for s in sessions if s["status"]=="Upcoming"), sessions[0]["session_name"] if sessions else "")
+        sessions = list(db.academic_sessions.find({"school_id":sid,"start_year":{"$gte":2027}}).sort("start_year",1))
+        selected = request.values.get("academic_session") or next((s["session_name"] for s in sessions if s["status"]=="Active"), sessions[0]["session_name"] if sessions else "")
         target = next((s for s in sessions if s["session_name"]==selected),None)
         if not target:
             raise ValueError("Create an academic session first.")
-        editable = target["status"]=="Upcoming"
+        editable = target["status"] in ("Upcoming", "Active")
         scope = {"school_id":sid,"academic_session":selected}
         heads = db.fee_heads
         heads.create_index([("school_id",1),("academic_session",1),("code",1)],unique=True)
@@ -41,7 +41,7 @@ def index():
         enabled = head["active"]
         col = db.transport_fee_structures
         col.create_index([("school_id",1),("academic_session",1),("stand_key",1)],unique=True)
-        sources = [s["session_name"] for s in sessions if 2026 < s["start_year"] < target["start_year"]]
+        sources = [s["session_name"] for s in sessions if 2027 <= s["start_year"] < target["start_year"]]
         if request.method=="POST":
             if not editable:
                 abort(403)
@@ -74,11 +74,7 @@ def index():
                         col.update_one(key,{"$set":values})
             elif action=="copy":
                 source = request.form.get("source","")
-                if source=="legacy":
-                    if sid!="SCHOOL001":
-                        raise ValueError("Legacy stands are available only for the original school.")
-                    incoming = db.stand_name.find({"$or":[{"school_id":sid},{"school_id":{"$exists":False}}]})
-                elif source in sources:
+                if source in sources:
                     incoming = col.find({"school_id":sid,"academic_session":source})
                 else:
                     raise ValueError("Select a valid previous session.")
@@ -93,22 +89,19 @@ def index():
             else:
                 abort(400)
             return redirect(url_for(".index",academic_session=selected,saved=1))
-        if target["status"]=="Active" and target["start_year"]==2026 and sid=="SCHOOL001":
-            rows = [dict(r,active=True) for r in db.stand_name.find({"$or":[{"school_id":sid},{"school_id":{"$exists":False}}]})]
-        else:
-            rows = list(col.find(scope).sort("stand_key",1))
+        rows = list(col.find(scope).sort("stand_key",1))
         for r in rows:
             r["annual"] = annual(money(r["charges"]),perc) if enabled and r["active"] else 0
     except (ValueError, KeyError, TypeError) as e:
         error = str(e)
     except (PyMongoError, RuntimeError):
         error = "Database operation failed. Check connection or duplicate stand name."
-    return render_template_string(TEMPLATE,sessions=sessions,selected=selected,rows=rows,sources=sources,editable=editable,enabled=enabled,perc=perc,months=MONTHS,units=sum(perc.values())/100 if enabled else 0,csrf=token,error=error,saved=request.args.get("saved")=="1",legacy_allowed=sid=="SCHOOL001")
+    return render_template_string(TEMPLATE,sessions=sessions,selected=selected,rows=rows,sources=sources,editable=editable,enabled=enabled,perc=perc,months=MONTHS,units=sum(perc.values())/100 if enabled else 0,csrf=token,error=error,saved=request.args.get("saved")=="1")
 
 TEMPLATE = """
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 body{font:14px Arial;background:#f4f6fa;color:#24354a;padding:16px}main{max-width:1100px;margin:auto;background:white;padding:22px;border-radius:12px}input,select,button{padding:8px;border:1px solid #bbc6d5;border-radius:5px}button{background:#174c85;color:white;cursor:pointer}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:left}th{background:#eef3fa}.months{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}.months input{width:65px}.error{color:#b91c1c}.ok{color:#15803d}form{margin:12px 0}.scroll{overflow:auto}
-</style></head><body><main><h1>Transport Fee Settings</h1><p>Session-wise planning. Existing student balances and receipts are unchanged.</p>
+</style></head><body><main><h1>Transport Fee Settings</h1><p>Session-wise planning from 2027-28 onward. Changes apply to master settings; existing student balances and receipts are unchanged. Use Student Transport Management to revise existing student assignments.</p>
 <form method="get"><label>Academic Session <select name="academic_session" onchange="this.form.submit()">{% for s in sessions %}<option value="{{s.session_name}}" {% if s.session_name==selected %}selected{% endif %}>{{s.session_name}} ({{s.status}})</option>{% endfor %}</select></label></form>
 {% if error %}<p class="error">{{error}}</p>{% elif saved %}<p class="ok">Transport settings saved successfully.</p>{% endif %}
 <p>Transport fee head: {{'Active' if enabled else 'Inactive'}}. <a href="{{url_for('fee_heads.index',academic_session=selected)}}">Fee Head Master</a></p>
@@ -117,7 +110,7 @@ body{font:14px Arial;background:#f4f6fa;color:#24354a;padding:16px}main{max-widt
 <p>Saved charge units: <strong>{{units}}</strong></p>{% if editable %}<button name="action" value="schedule">Save Month Settings</button>{% endif %}</form>
 {% if editable %}
 <form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><input name="stand" placeholder="Stand / route name" maxlength="100" required> <input name="charges" type="number" min="0" max="100000000" step="0.01" required placeholder="Monthly charge"> <button name="action" value="add">Add Stand</button></form>
-<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><select name="source" required>{% if legacy_allowed %}<option value="legacy">Existing Transport Master</option>{% endif %}{% for s in sources %}<option>{{s}}</option>{% endfor %}</select> <button name="action" value="copy">Copy Missing Stands</button> <small>Existing stands are not overwritten.</small></form>
+{% if sources %}<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><select name="source" required>{% for s in sources %}<option>{{s}}</option>{% endfor %}</select> <button name="action" value="copy">Copy Missing Stands</button> <small>Existing stands are not overwritten.</small></form>{% endif %}
 {% else %}<p>Read-only session.</p>{% endif %}
 <div class="scroll"><table><tr><th>Stand / Route</th><th>Monthly (₹)</th><th>Annual (₹)</th><th>Status</th><th>Action</th></tr>
 {% for r in rows %}<tr><td>{% if editable %}<input form="edit-{{r._id}}" name="stand" value="{{r.stand}}" required maxlength="100">{% else %}{{r.stand}}{% endif %}</td><td>{% if editable %}<input form="edit-{{r._id}}" name="charges" type="number" min="0" max="100000000" step="0.01" value="{{r.charges}}" required>{% else %}{{r.charges}}{% endif %}</td><td>{{'%.2f'|format(r.annual)}}</td><td>{{'Active' if r.active else 'Inactive'}}</td><td>{% if editable %}<form id="edit-{{r._id}}" method="post" style="display:inline"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><input type="hidden" name="record_id" value="{{r._id}}"><button name="action" value="edit">Update</button></form> <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}"><input type="hidden" name="record_id" value="{{r._id}}"><button name="action" value="toggle">{{'Deactivate' if r.active else 'Activate'}}</button></form>{% else %}Locked{% endif %}</td></tr>{% endfor %}</table></div></main></body></html>

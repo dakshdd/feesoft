@@ -41,7 +41,7 @@ app.permanent_session_lifetime = timedelta(minutes=30)
 @app.before_request
 def restrict_clerk_access():
     if session.get("role") == "clerk":
-        allowed = ["dashboard", "logout", "login", "static"]
+        allowed = ["dashboard", "home", "logout", "login", "static"]
         blueprints = (
             "master_bp", "fee_entry_bp", "receipt_bp",
             "studledg_bp", "dailyreport_bp", "defaulter_bp", "fee_reminder_bp"
@@ -166,9 +166,10 @@ def dashboard_attendance(today):
         result["unmarked"] = len(roster) - len(marked)
         result["rate"] = round(100 * result["P"] / len(roster), 1) if roster else 0
         return result
-    students = {str(r.get("adm_code", "")).strip() for r in master_collection.database.student_sessions.find({"school_id":school,"academic_session":"2027-2028"}, {"adm_code":1})} - {"", "None"}
+    from fee_entry import col, scope
+    students = {str(r.get("adm_code", "")).strip() for r in col.find(scope(), {"adm_code":1})} - {"", "None"}
     staff = {str(r["_id"]) for r in teachers_collection.find({"school_id":{"$in":ids},"status":{"$ne":"Inactive"}}, {"joining_date":1}) if not r.get("joining_date") or str(r["joining_date"])[:10] <= day}
-    student_records = master_collection.database["attendance"].find({"school_id":school,"date":day})
+    student_records = master_collection.database["attendance"].find({"school_id":school,"date":day,"$or":[{"academic_session":scope()["academic_session"]},{"academic_session":{"$exists":False}}]})
     staff_records = teachers_collection.database["staff_attendance"].find({"school_id":school,"date":day})
     return summarize(students, student_records, "adm_code"), summarize(staff, staff_records, "staff_id")
 
@@ -186,16 +187,7 @@ def home():
     total_students = len(students)
     male_count = sum(str(x.get("gender","")).lower()=="male" for x in students)
     female_count = sum(str(x.get("gender","")).lower()=="female" for x in students)
-    def admitted(x):
-        value = x.get("doa")
-        if isinstance(value, datetime): d = value.date()
-        else:
-            for fmt in ("%d-%m-%Y","%Y-%m-%d"):
-                try: d = datetime.strptime(str(value)[:10],fmt).date(); break
-                except ValueError: pass
-            else: return False
-        return datetime(2027,4,1).date() <= d < datetime(2028,4,1).date()
-    new_admissions = sum(admitted(x) for x in students)
+    new_admissions = sum(x.get("admission_type") == "New" for x in students)
     today = datetime.now(IST).date()
     modes = dict.fromkeys(("Cash","Online","UPI","Cheque"),0)
     fine_today = fee_today = previous = pending = 0
@@ -224,14 +216,14 @@ def home():
     classes, sections, selected_class, selected_section, fee_graph = get_class_section_fee_graph(valid)
     student_today, staff_today = dashboard_attendance(today) if session.get("role")=="admin" else (None,None)
     return render_template("welcome.html", school=get_school(key["school_id"]),
-        academic_year=YEAR, total_students=total_students, male_count=male_count,
+        academic_year=str(YEAR), total_students=total_students, male_count=male_count,
         female_count=female_count, new_admissions=new_admissions,
         male_percent=round(100*male_count/total_students,1) if total_students else 0,
         female_percent=round(100*female_count/total_students,1) if total_students else 0,
         new_admissions_percent=round(100*new_admissions/total_students,1) if total_students else 0,
         total_employees=teachers_collection.count_documents({"school_id":key["school_id"],"status":{"$ne":"Inactive"}}),
         student_today=student_today,staff_today=staff_today,
-        today_cash_collection=modes["Cash"]/100,today_online_collection=modes["Online"]/100,
+        today_cash_collection=modes["Cash"]/100,today_online_collection=(modes["Online"]+modes["UPI"])/100,
         today_fee_collection=(fee_today+fine_today)/100,
         payment_modes={k:v/100 for k,v in modes.items()}, today_fine=fine_today/100,
         today_fee_only=fee_today/100, previous_pending=previous/100,total_pending=pending/100,
@@ -277,7 +269,8 @@ def create_user():
         doc = {
             "username": username,
             "password_hash": generate_password_hash(password),
-            "role": role
+            "role": role,
+            "school_id": session.get("school_id") or "SCHOOL001"
         }
 
         if role == "teacher":
@@ -306,7 +299,7 @@ def create_user():
 # ---------------- RESET PASSWORD ----------------
 @app.route("/reset_password", methods=["GET", "POST"])
 def reset_password():
-    if "user" not in session or session.get("role") not in ["admin", "teacher"]:
+    if "user" not in session or session.get("role") != "admin":
         return redirect(url_for("login"))
 
     if request.method == "POST":
@@ -316,13 +309,14 @@ def reset_password():
             return render_template("reset_password.html",
                                    error="Admission code and new password required!")
 
-        student = master_collection.find_one({"adm_code": adm})
+        from fee_entry import col, scope
+        student = col.find_one({**scope(), "adm_code": adm})
         if not student:
             return render_template("reset_password.html",
                                    error="Admission code not found!")
 
-        master_collection.update_one(
-            {"adm_code": adm},
+        col.update_one(
+            {**scope(), "_id": student["_id"]},
             {"$set": {"password_hash": generate_password_hash(password)}}
         )
         return render_template(

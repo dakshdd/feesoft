@@ -3,12 +3,15 @@ import secrets
 import json
 import re
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from flask import Blueprint, session, request, abort, render_template_string, redirect, url_for
 from pymongo.errors import PyMongoError
 from db import master_collection
 from dynamic_structure import money, annual
 from fee_heads import MONTHS
+from fee_entry import ledger, cents
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 def class_level(name):
     n = re.sub(r"[^a-z0-9]", "", name.lower())
@@ -45,6 +48,7 @@ def index():
     target_sec = "A"
     configured = []
     suggestions = {}
+    outcome = "Pass"
     carry = False
     transport = True
     try:
@@ -60,14 +64,15 @@ def index():
         scope = {"school_id":sid,"academic_session":dst}
         col = db.student_sessions
         col.create_index([("school_id",1),("academic_session",1),("adm_code",1)],unique=True)
-        roster_query = {"school_id":sid} if sid!="SCHOOL001" else {"$or":[{"school_id":{"$in":[sid,"SCH001"]}},{"school_id":{"$exists":False}}]}
-        roster = list(master_collection.find(roster_query,{"adm_code":1,"student_name":1,"class":1,"sec":1,"balance_fee":1,"transport_stand":1,"status":1,"academic_session":1}))
-        roster = [r for r in roster if r.get("academic_session",src)==src and str(r.get("status","")).lower() not in ("inactive","left","tc","withdrawn")]
+        roster = list(col.find({"school_id":sid,"academic_session":src,"status":"Active"}))
         source_classes = sorted({str(r.get("class","")) for r in roster if r.get("class")})
         cls = request.values.get("class","")
         sec = request.values.get("section","")
         target = request.values.get("target","")
         target_sec = request.values.get("target_section","A")
+        outcome = request.values.get("outcome", "Pass")
+        if outcome not in ("Pass", "Fail", "Repeat"):
+            raise ValueError("Invalid promotion outcome.")
         carry = request.values.get("carry")=="1"
         transport = request.values.get("transport","1")=="1"
         docs = list(db.fee_structures.find(scope))
@@ -86,7 +91,7 @@ def index():
         classes = sorted(names.values(), key=lambda c:(class_level(c),c.casefold()))
         suggestions = {c:next_class(c,classes) for c in source_classes}
         if not target and request.form.get("action") != "save":
-            target = suggestions.get(cls,"")
+            target = cls if outcome != "Pass" else suggestions.get(cls,"")
         if target and target not in configured:
             error = "Save the complete fee structure for "+target+" in the destination session before promotion."
 
@@ -97,7 +102,18 @@ def index():
             if not adm:
                 continue
             old = col.find_one({**scope,"adm_code":adm})
-            row = dict(adm=adm,name=r.get("student_name",""),section=r.get("sec",""),old=old, pending=money(max(0,float(r.get("balance_fee",0) or 0))),error="",total=0)
+            row = dict(profile=r,adm=adm,name=r.get("student_name",""),section=r.get("sec",""),old=old, pending=0,error="",total=0)
+            try:
+                pending = sum(sum(v.values()) for v in ledger(r).values())
+                if pending != cents(r.get("balance_fee")):
+                    raise ValueError("Stored balance differs from ledger; reconcile first.")
+                row["pending"] = pending / 100
+                if not r.get("password_hash"):
+                    raise ValueError("Parent password missing; reset before promotion.")
+            except (ValueError, KeyError, TypeError, ArithmeticError) as e:
+                row["error"] = str(e)
+                rows.append(row)
+                continue
             if target not in configured:
                 row["error"] = "Target fee structure not configured" if target else "Select target class"
             else:
@@ -127,31 +143,41 @@ def index():
         if request.method=="POST" and request.form.get("action")=="save":
             if target not in configured or target_sec not in ["A","B","C","D","E"] or not cls or not heads:
                 raise ValueError("Select valid classes, section and configured fee heads.")
+            if outcome != "Pass" and target != cls:
+                raise ValueError("Fail or Repeat must retain the current class.")
+            if outcome == "Pass" and class_level(target) != class_level(cls)+1:
+                raise ValueError("Pass must promote to the next class.")
             selected=set(request.form.getlist("students"))
             chosen=[r for r in rows if r["adm"] in selected]
             if not chosen or len(chosen)!=len(selected) or any(r["error"] or r["old"] for r in chosen):
                 raise ValueError("Select eligible students with complete fee configuration.")
             for r in chosen:
+                fresh = col.find_one({"_id":r["profile"]["_id"],"school_id":sid,"academic_session":src,"status":"Active"})
+                if not fresh or fresh.get("fee_version",0) != r["profile"].get("fee_version",0):
+                    raise ValueError("Source changed; reload promotion preview before continuing.")
                 pending=r["pending"] if carry else 0
-                col.update_one({**scope,"adm_code":r["adm"]},{"$setOnInsert":{**scope,"adm_code":r["adm"],"student_name":r["name"],"source_session":src,"source_class":cls,"class":target,"sec":target_sec,"fee_heads":r["fees"],"transport_stand":r["stand"],"total_fee":r["total"],"previous_pending_fee":pending,"paid_fee":0,"balance_fee":money(r["total"]+pending),"status":"Planned","created_at":datetime.now(timezone.utc),"created_by":session["user"]}},upsert=True)
-            return redirect(url_for(".index",source=src,destination=dst,**{"class":cls},section=sec,target=target,target_section=target_sec,carry=int(carry),transport=int(transport),saved=1))
+                now = datetime.now(timezone.utc)
+                profile = {k:v for k,v in r["profile"].items() if k in "student_name blood_group alternate_contact catg gender father_name mother_name address contact doa dob aadhaar_no religion bus_number father_occupation father_aadhaar father_education father_salary mother_occupation mother_aadhaar mother_education mother_salary sibling_name sibling_class photo password_hash".split()}
+                col.update_one({**scope,"adm_code":r["adm"]},{"$setOnInsert":{**profile,**scope,"adm_code":r["adm"],"student_name":r["name"],"source_session":src,"source_class":cls,"promotion_outcome":outcome,"carry_pending":carry,"source_fee_version":r["profile"].get("fee_version",0),"source_pending_snapshot":r["pending"],"class":target,"sec":target_sec,"fee_heads":r["fees"],"transport_stand":r["stand"],"transport_charges":r["fees"].get("transport_fee",{}).get("amount",0),"total_fee":r["total"],"previous_pending_fee":pending,"paid_fee":0,"balance_fee":money(r["total"]+pending),"status":"Planned","admission_type":"Promoted","discount":0,"gross_fee":r["total"],"fee_payments":[],"fee_version":0,"created_at":now,"created_at_ist":now.astimezone(IST).isoformat(),"created_by":session["user"]}},upsert=True)
+            return redirect(url_for(".index",source=src,destination=dst,**{"class":cls},section=sec,target=target,target_section=target_sec,carry=int(carry),transport=int(transport),outcome=outcome,saved=1))
     except (ValueError,KeyError,TypeError) as e:
         error=str(e)
     except PyMongoError:
         error="Database operation failed. Some records may have been saved; reload before retrying."
-    return render_template_string(TEMPLATE,rows=rows,classes=classes,configured=configured,suggestions=suggestions,source_classes=source_classes,current=current,upcoming=upcoming,src=src,dst=dst,cls=cls,sec=sec,target=target,target_sec=target_sec,carry=carry,transport=transport,csrf=token,error=error,saved=request.args.get("saved")=="1")
+    return render_template_string(TEMPLATE,rows=rows,classes=classes,configured=configured,suggestions=suggestions,source_classes=source_classes,current=current,upcoming=upcoming,src=src,dst=dst,cls=cls,sec=sec,target=target,target_sec=target_sec,carry=carry,transport=transport,outcome=outcome,csrf=token,error=error,saved=request.args.get("saved")=="1")
 
 TEMPLATE = """
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 body{font:14px Arial;background:#f4f6fa;color:#24354a;padding:16px}main{max-width:1200px;margin:auto;background:white;padding:22px;border-radius:12px}select,button{padding:8px;border:1px solid #bbc6d5;border-radius:5px}button{background:#174c85;color:white;cursor:pointer}table{border-collapse:collapse;width:100%;margin:16px 0}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left}th{background:#eef3fa}.error{color:#b91c1c}.ok{color:#15803d}.filters{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.scroll{overflow:auto}
 </style></head><body><main><h1>Student Promotion</h1><p>Planning only. Existing admissions, receipts and balances remain unchanged. Admission fee is waived for continuing students. Pending balance is a snapshot and must be reconciled before activation.</p>
-{% if error %}<p class="error">{{error}}</p>{% elif saved %}<p class="ok">Promotion plans saved successfully.</p>{% endif %}
+{% if error %}<p class="error">{{error}}</p>{% elif saved %}<p class="ok">Promotion plans saved successfully. Final outstanding must be reconciled before activation.</p>{% endif %}
 <form method="post"><input type="hidden" name="csrf" value="{{csrf}}">
 <div class="filters">
 <label>From Session <select name="source">{% for s in current %}<option {% if s.session_name==src %}selected{% endif %}>{{s.session_name}}</option>{% endfor %}</select></label>
 <label>To Session <select name="destination" onchange="reloadSession()">{% for s in upcoming %}<option {% if s.session_name==dst %}selected{% endif %}>{{s.session_name}}</option>{% endfor %}</select></label>
 <label>Current Class <select name="class" onchange="suggestTarget()"><option value="">Select</option>{% for c in source_classes %}<option {% if c==cls %}selected{% endif %}>{{c}}</option>{% endfor %}</select></label>
 <label>Current Section <select name="section"><option value="">All</option>{% for x in "ABCDE" %}<option {% if x==sec %}selected{% endif %}>{{x}}</option>{% endfor %}</select></label>
+<label>Result <select name="outcome" onchange="suggestTarget()">{% for x in ["Pass","Fail","Repeat"] %}<option {% if x==outcome %}selected{% endif %}>{{x}}</option>{% endfor %}</select></label>
 <label>Promote to Class <select name="target"><option value="">Select class</option>{% for c in classes %}<option value="{{c}}" {% if c==target %}selected{% endif %}>{{c}}{{" (Fee not configured)" if c not in configured else ""}}</option>{% endfor %}</select></label>
 <label>New Section <select name="target_section">{% for x in "ABCDE" %}<option {% if x==target_sec %}selected{% endif %}>{{x}}</option>{% endfor %}</select></label>
 <label>Carry pending fee <select name="carry"><option value="0">No</option><option value="1" {% if carry %}selected{% endif %}>Yes</option></select></label>
@@ -163,7 +189,7 @@ body{font:14px Arial;background:#f4f6fa;color:#24354a;padding:16px}main{max-widt
 const suggestions={{suggestions|tojson}};
 const form=document.querySelector("form");
 function suggestTarget(){
- form.elements.target.value=suggestions[form.elements["class"].value]||"";
+ form.elements.target.value=form.elements.outcome.value==="Pass"?(suggestions[form.elements["class"].value]||""):form.elements["class"].value;
  clearPreview();
 }
 function clearPreview(){

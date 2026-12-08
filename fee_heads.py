@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, session, request, abort, render_template_string, redirect, url_for
 from pymongo.errors import PyMongoError
 from db import school_collection
+from academic_sessions import ensure_active_session
 
 fee_heads_bp = Blueprint("fee_heads", __name__)
 MONTHS = "April May June July August September October November December January February March".split()
@@ -34,12 +35,14 @@ def index():
         if school_collection is None:
             raise RuntimeError("Database unavailable")
         db = school_collection.database
-        sessions = list(db["academic_sessions"].find({"school_id":sid}).sort("start_year",1))
-        selected = request.values.get("academic_session") or next((s["session_name"] for s in sessions if s["status"]=="Upcoming"), sessions[0]["session_name"] if sessions else "")
+        current = ensure_active_session(db, sid)
+        sessions = list(db["academic_sessions"].find({"school_id":sid,"start_year":{"$gte":2027}}).sort("start_year",1))
+        selected = request.values.get("academic_session") or current["session_name"]
         target = next((s for s in sessions if s["session_name"]==selected), None)
         if not target:
+            selected = ""
             raise ValueError("Create or select an academic session first.")
-        editable = target["status"] == "Upcoming"
+        editable = target["status"] in ("Active", "Upcoming")
         col = db["fee_heads"]
         col.create_index([("school_id",1),("academic_session",1),("code",1)],unique=True)
         col.create_index([("school_id",1),("academic_session",1),("name_key",1)],unique=True)
@@ -97,7 +100,7 @@ def index():
 TEMPLATE = """
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 body{font:14px Arial;background:#f4f6fa;color:#24354a;padding:16px}main{max-width:1100px;margin:auto;background:white;padding:22px;border-radius:12px}input,select,button{padding:8px;border:1px solid #bbc6d5;border-radius:5px}button{background:#174c85;color:white;cursor:pointer}table{border-collapse:collapse;width:100%;margin-top:18px}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:left}th{background:#eef3fa}.scroll{overflow:auto}.months{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:8px;margin:12px 0}.months input{width:65px}.error{color:#b91c1c}.ok{color:#15803d}form{margin:8px 0}
-</style></head><body><main><h1>Fee Head Master</h1><p>Planning only. Existing fee amounts and receipts are unchanged. All fee heads in upcoming sessions can be edited or deactivated. Transport changes are planning only.</p>
+</style></head><body><main><h1>Fee Head Master</h1><p>Planning only. Existing fee amounts and receipts are unchanged. All fee heads in active and upcoming sessions can be edited or deactivated. Transport changes are planning only.</p>
 <form method="get"><label>Academic Session <select name="academic_session" onchange="this.form.submit()">{% for s in sessions %}<option value="{{s.session_name}}" {% if s.session_name==selected %}selected{% endif %}>{{s.session_name}} ({{s.status}})</option>{% endfor %}</select></label></form>
 {% if error %}<p class="error">{{error}}</p>{% elif saved %}<p class="ok">Fee head saved successfully.</p>{% endif %}
 {% if editable %}
@@ -106,7 +109,7 @@ body{font:14px Arial;background:#f4f6fa;color:#24354a;padding:16px}main{max-widt
 <label>Frequency <select name="frequency" id="frequency">{% for f in frequencies %}<option>{{f}}</option>{% endfor %}</select></label>
 <div class="months">{% for m in months %}<label>{{m}}<br><input type="number" name="{{m}}" min="0" max="100" value="100" required> %</label>{% endfor %}</div>
 <button>Save Fee Head</button> <button type="button" onclick="resetEditor()">New / Reset</button></form>
-{% else %}<p>Current and historical sessions are read-only.</p>{% endif %}
+{% else %}<p>Archived sessions are read-only.</p>{% endif %}
 <div class="scroll"><table><thead><tr><th>Code</th><th>Name</th><th>Frequency</th><th>Charge units</th><th>Status</th><th>Action</th></tr></thead><tbody>
 {% for r in rows %}<tr><td>{{r.code}}</td><td>{{r.name}}</td><td>{{r.frequency}}</td><td>{{r.month_percent.values()|sum / 100}}</td><td>{{"Active" if r.active else "Inactive"}}</td><td>
 {% if editable %}<button type="button" data-head='{{ {"code":r.code,"name":r.name,"frequency":r.frequency,"month_percent":r.month_percent}|tojson }}' onclick="editHead(this)">Edit</button>

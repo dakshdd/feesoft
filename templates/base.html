@@ -107,6 +107,12 @@
                                 target="contentFrame">📉 Defaulter Report</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('fee_reminder_bp.index') }}"
                                 target="contentFrame">📲 Fee Reminder</a></li>
+                        <li>
+                            <a class="nav-link text-white" href="{{ url_for('teachers_staff_bp.teachers_staff') }}"
+                                target="contentFrame">
+                                👨‍🏫 Teachers & Staff
+                            </a>
+                        </li>
                     </ul>
                 </div>
             </li>
@@ -143,8 +149,7 @@
 
                 <div class="collapse" id="utilsMenu">
                     <ul class="list-unstyled ms-3">
-                        <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_home') }}"
-                                target="contentFrame">🚍 Transport Master</a></li>
+
                         <li><a class="nav-link text-white" href="{{ url_for('student_crud_bp.home') }}"
                                 target="contentFrame">✏ Student Modify</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('classrpt_bp.class_report') }}"
@@ -188,7 +193,8 @@
 
                 <div class="collapse" id="transportMenu">
                     <ul class="list-unstyled ms-3">
-                        <li><a class="nav-link text-white" href="{{ url_for('transport_bp.student_transport') }}" target="contentFrame">Student Transport Management</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('transport_bp.student_transport') }}"
+                                target="contentFrame">Student Transport Management</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_home') }}"
                                 target="contentFrame">🚌 Transport Master</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_report') }}"
@@ -205,30 +211,24 @@
 
                 <div class="collapse" id="managementMenu">
                     <ul class="list-unstyled ms-3">
-                        <li><a class="nav-link text-white" href="{{ url_for('school_settings.index') }}" target="contentFrame">School Settings</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('academic_sessions.index') }}" target="contentFrame">📅 Academic Session</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('fee_heads.index') }}" target="contentFrame">📋 Fee Head Master</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('dynamic_structure.index') }}" target="contentFrame">💰 Fee Structure</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('transport_settings.index') }}" target="contentFrame">🚌 Transport Fee Settings</a></li>
-                        <li><a class="nav-link text-white" href="{{ url_for('student_promotion.index') }}" target="contentFrame">🎓 Student Promotion</a></li>
-                        <li>
-                            <a class="nav-link text-white" href="{{ url_for('static', filename='images/CGL.PDF') }}"
-                                target="contentFrame">
-                                📚 Syllabus
-                            </a>
-                        </li>
-                        <li><a class="nav-link text-white" href="{{ url_for('homework_bp.homework_home') }}"
-                                target="contentFrame">📝 Homework</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('school_settings.index') }}"
+                                target="contentFrame"><span aria-hidden="true" style="display:inline-block;vertical-align:-2px;margin-right:4px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>School Settings</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('academic_sessions.index') }}"
+                                target="contentFrame">📅 Academic Session</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('fee_heads.index') }}"
+                                target="contentFrame">📋 Fee Head Master</a></li>
+                        <li><a class="nav-link text-white" href="{{ url_for('dynamic_structure.index') }}"
+                                target="contentFrame">💰 Fee Structure</a></li>
+
+                        <li><a class="nav-link text-white" href="{{ url_for('student_promotion.index') }}"
+                                target="contentFrame">🎓 Student Promotion</a></li>
+                        
                         
 
 
 
-                        <li>
-                            <a class="nav-link text-white" href="{{ url_for('teachers_staff_bp.teachers_staff') }}"
-                                target="contentFrame">
-                                👨‍🏫 Teachers & Staff
-                            </a>
-                        </li>
+
+                        
 
                         <li>
                             <a class="nav-link text-white" href="{{ url_for('tc_issue_bp.tc_home') }}"
@@ -259,6 +259,14 @@
                                 target="contentFrame">📄 Circular</a></li>
                         <li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#chat"
                                 target="contentFrame">💬 Chat Box</a></li>
+                        <li>
+                            <a class="nav-link text-white" href="{{ url_for('static', filename='images/CGL.PDF') }}"
+                                target="contentFrame">
+                                📚 Syllabus
+                            </a>
+                        </li>
+                        <li><a class="nav-link text-white" href="{{ url_for('homework_bp.homework_home') }}"
+                                target="contentFrame">📝 Homework</a></li>
                     </ul>
                 </div>
             </li>
@@ -371,30 +379,86 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
 
-{% if session.get('role') == 'admin' %}
-<style>
-#feeAiToggle{position:fixed;bottom:20px;right:20px;z-index:1050;border-radius:30px;box-shadow:0 4px 16px #0003}
-#feeAiPanel{position:fixed;bottom:75px;right:20px;width:min(390px,calc(100vw - 40px));z-index:1051;background:white;border-radius:14px;box-shadow:0 8px 35px #0004;overflow:hidden}
-#feeAiLog{height:260px;max-height:35vh;overflow:auto;padding:12px;background:#f3f6fb;white-space:pre-wrap;overflow-wrap:anywhere}
-#feeAiLog div{padding:9px;margin-bottom:8px;border-radius:8px;background:white}
-</style>
-<button id="feeAiToggle" class="btn btn-primary" type="button" aria-expanded="false">🤖 FeeSoft AI</button>
-<section id="feeAiPanel" hidden aria-label="FeeSoft assistant">
-<div class="bg-primary text-white p-3 d-flex justify-content-between"><strong>FeeSoft AI Assistant</strong><button id="feeAiClose" type="button" class="btn-close btn-close-white" aria-label="Close"></button></div>
-<div class="p-2 small text-secondary">Phase 3 · Monthly collection / Gemini drafting</div>
-<div id="feeAiLog" aria-live="polite"><div>Welcome! Choose School Data or AI Draft. Never enter student names, Aadhaar, phone numbers or other personal details in AI Draft.</div></div>
-<div class="p-2"><select id="feeAiMode" class="form-select form-select-sm" aria-label="Assistant mode"><option value="data">School Data (local)</option><option value="draft">AI Draft (external Gemini)</option></select></div><div class="p-2 d-flex flex-wrap gap-1" id="feeAiQuick">
-<button type="button" class="btn btn-outline-primary btn-sm">Today fee collection</button><button type="button" class="btn btn-outline-primary btn-sm">Total students</button><button type="button" class="btn btn-outline-primary btn-sm">Class-wise strength</button><button type="button" class="btn btn-outline-primary btn-sm">Total staff</button><button type="button" class="btn btn-outline-primary btn-sm">Student attendance</button><button type="button" class="btn btn-outline-primary btn-sm">Staff attendance</button>
-<button type="button" class="btn btn-outline-primary btn-sm">This month fee collection</button><button type="button" class="btn btn-outline-primary btn-sm">Last month fee collection</button><button type="button" class="btn btn-outline-primary btn-sm">Class-wise boys and girls</button></div><form id="feeAiForm" class="p-2 d-flex gap-2"><input id="feeAiInput" class="form-control" maxlength="300" required placeholder="Ask a question..." aria-label="Question"><button class="btn btn-primary" type="submit">Send</button></form></section>
-<script>
-(()=>{const panel=document.getElementById('feeAiPanel'), toggle=document.getElementById('feeAiToggle'), input=document.getElementById('feeAiInput'), log=document.getElementById('feeAiLog');let busy=false;
-function show(open){panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));if(open)input.focus();}
-toggle.onclick=()=>show(panel.hidden);document.getElementById('feeAiClose').onclick=()=>show(false);
-function add(text){const d=document.createElement('div');d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
-async function ask(q,mode=document.getElementById('feeAiMode').value){if(busy||!q.trim())return;busy=true;add('You: '+q);const reply=add('Loading...');try{const r=await fetch({{ url_for('ai_bp.ask')|tojson }},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,mode:mode})});const data=await r.json();reply.textContent=data.answer||'Unable to retrieve data.';}catch(e){reply.textContent='Unable to connect. Please log in again or retry.';}finally{busy=false;log.scrollTop=log.scrollHeight;}}
-document.getElementById('feeAiForm').onsubmit=e=>{e.preventDefault();if(busy)return;ask(input.value);input.value='';};document.getElementById('feeAiQuick').onclick=e=>{if(e.target.tagName==='BUTTON')ask(e.target.textContent,'data');};})();
-</script>
-{% endif %}
+    {% if session.get('role') == 'admin' %}
+    <style>
+        #feeAiToggle {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 1050;
+            border-radius: 30px;
+            box-shadow: 0 4px 16px #0003
+        }
+
+        #feeAiPanel {
+            position: fixed;
+            bottom: 75px;
+            right: 20px;
+            width: min(390px, calc(100vw - 40px));
+            z-index: 1051;
+            background: white;
+            border-radius: 14px;
+            box-shadow: 0 8px 35px #0004;
+            overflow: hidden
+        }
+
+        #feeAiLog {
+            height: 260px;
+            max-height: 35vh;
+            overflow: auto;
+            padding: 12px;
+            background: #f3f6fb;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere
+        }
+
+        #feeAiLog div {
+            padding: 9px;
+            margin-bottom: 8px;
+            border-radius: 8px;
+            background: white
+        }
+    </style>
+    <button id="feeAiToggle" class="btn btn-primary" type="button" aria-expanded="false">🤖 FeeSoft AI</button>
+    <section id="feeAiPanel" hidden aria-label="FeeSoft assistant">
+        <div class="bg-primary text-white p-3 d-flex justify-content-between"><strong>FeeSoft AI
+                Assistant</strong><button id="feeAiClose" type="button" class="btn-close btn-close-white"
+                aria-label="Close"></button></div>
+        <div class="p-2 small text-secondary">Phase 3 · Monthly collection / Gemini drafting</div>
+        <div id="feeAiLog" aria-live="polite">
+            <div>Welcome! Choose School Data or AI Draft. Never enter student names, Aadhaar, phone numbers or other
+                personal details in AI Draft.</div>
+        </div>
+        <div class="p-2"><select id="feeAiMode" class="form-select form-select-sm" aria-label="Assistant mode">
+                <option value="data">School Data (local)</option>
+                <option value="draft">AI Draft (external Gemini)</option>
+            </select></div>
+        <div class="p-2 d-flex flex-wrap gap-1" id="feeAiQuick">
+            <button type="button" class="btn btn-outline-primary btn-sm">Today fee collection</button><button
+                type="button" class="btn btn-outline-primary btn-sm">Total students</button><button type="button"
+                class="btn btn-outline-primary btn-sm">Class-wise strength</button><button type="button"
+                class="btn btn-outline-primary btn-sm">Total staff</button><button type="button"
+                class="btn btn-outline-primary btn-sm">Student attendance</button><button type="button"
+                class="btn btn-outline-primary btn-sm">Staff attendance</button>
+            <button type="button" class="btn btn-outline-primary btn-sm">This month fee collection</button><button
+                type="button" class="btn btn-outline-primary btn-sm">Last month fee collection</button><button
+                type="button" class="btn btn-outline-primary btn-sm">Class-wise boys and girls</button>
+        </div>
+        <form id="feeAiForm" class="p-2 d-flex gap-2"><input id="feeAiInput" class="form-control" maxlength="300"
+                required placeholder="Ask a question..." aria-label="Question"><button class="btn btn-primary"
+                type="submit">Send</button></form>
+    </section>
+    <script>
+        (() => {
+            const panel = document.getElementById('feeAiPanel'), toggle = document.getElementById('feeAiToggle'), input = document.getElementById('feeAiInput'), log = document.getElementById('feeAiLog'); let busy = false;
+            function show(open) { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); if (open) input.focus(); }
+            toggle.onclick = () => show(panel.hidden); document.getElementById('feeAiClose').onclick = () => show(false);
+            function add(text) { const d = document.createElement('div'); d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
+            async function ask(q, mode = document.getElementById('feeAiMode').value) { if (busy || !q.trim()) return; busy = true; add('You: ' + q); const reply = add('Loading...'); try { const r = await fetch({{ url_for('ai_bp.ask')| tojson }}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, mode: mode }) }); const data = await r.json(); reply.textContent = data.answer || 'Unable to retrieve data.';
+        }catch (e) { reply.textContent = 'Unable to connect. Please log in again or retry.'; } finally { busy = false; log.scrollTop = log.scrollHeight; }}
+        document.getElementById('feeAiForm').onsubmit = e => { e.preventDefault(); if (busy) return; ask(input.value); input.value = ''; }; document.getElementById('feeAiQuick').onclick = e => { if (e.target.tagName === 'BUTTON') ask(e.target.textContent, 'data'); };}) ();
+    </script>
+    {% endif %}
 
 </body>
 
