@@ -366,5 +366,8 @@ app.register_blueprint(communication_bp)
 from ai_assistant import register_ai
 register_ai(app, dashboard_attendance)
 
+from mobile_staff import mobile_staff_bp
+app.register_blueprint(mobile_staff_bp)
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
