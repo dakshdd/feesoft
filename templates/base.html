@@ -125,6 +125,9 @@
 
                 <div class="collapse" id="examMenu">
                     <ul class="list-unstyled ms-3">
+<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('exam_config.index',mode='exams') }}">📅 Exam Master</a></li>
+<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('exam_config.index',mode='subjects') }}">📚 Subject Master</a></li>
+<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('exam_config.index',mode='maximum') }}">⚙️ Marks Configuration</a></li>
 
                         <li><a class="nav-link text-white" href="{{ url_for('report_card_bp.report_card_home') }}"
                                 target="contentFrame">📄 Report Card</a></li>

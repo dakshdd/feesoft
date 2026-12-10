@@ -159,7 +159,7 @@
                         <label>Exam / Assessment</label>
                         <select name="exam" required>
                             <option value="">Select Exam</option>
-                            {% for x in ["Unit Test 1","Unit Test 2","Half Yearly","Unit Test 3","Annual Exam"] %}
+                            {% for x in exams %}
                             <option value="{{x}}" {% if exam==x %}selected{% endif %}>
                                 {{x}}
                             </option>
@@ -171,8 +171,7 @@
                         <label>Subject</label>
                         <select name="subject" required>
                             <option value="">Select Subject</option>
-                            {% for x in ["English","Hindi","Mathematics","Science","Social Science","Computer","General
-                            Knowledge"] %}
+                            {% for x in subjects %}
                             <option value="{{x}}" {% if subject==x %}selected{% endif %}>
                                 {{x}}
                             </option>
@@ -182,7 +181,7 @@
 
                     <div>
                         <label>Maximum Marks</label>
-                        <input type="number" name="max_marks" value="{{max_marks}}" min="1" required>
+                        <input type="number" name="max_marks" value="{{max_marks}}" readonly>
                     </div>
 
                 </div>
@@ -245,6 +244,6 @@
 
     </div>
 
-</body>
+<script>for(const n of ['exam','subject']) document.querySelector('[name='+n+']').addEventListener('change',()=>{const u=new URL(location.href);for(const k of ['exam','subject'])u.searchParams.set(k,document.querySelector('[name='+k+']').value);location.href=u;});</script></body>
 
 </html>

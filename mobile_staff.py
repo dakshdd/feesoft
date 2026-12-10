@@ -1,4 +1,5 @@
 import secrets, hashlib, re
+from exam_config import config, maximum as configured_maximum
 from datetime import datetime, timedelta, timezone, date
 from flask import Blueprint, request, jsonify, abort
 from werkzeug.security import check_password_hash
@@ -12,8 +13,8 @@ def db(): return master_collection.database
 def profile(u):
     school = u.get('school_id') or 'SCHOOL001'
     configs = list(db().academic_sessions.find({'school_id':school,'status':'Active'}).limit(2))
-    if len(configs)!=1 or configs[0].get('session_name')!='2027-2028': abort(409)
-    return dict(role=u['role'], name=u.get('teacher_name') or u['username'], school_id=school, school_name=get_school(school).get('school_name','School'), academic_session='2027-2028', class_id=str(u.get('class_id','')), section=str(u.get('sec_id','')))
+    if len(configs)!=1 or not isinstance(configs[0].get('start_year'),int) or configs[0]['start_year']<2027 or configs[0].get('session_name')!=f"{configs[0]['start_year']}-{configs[0]['start_year']+1}": abort(409)
+    return dict(role=u['role'], name=u.get('teacher_name') or u['username'], school_id=school, school_name=get_school(school).get('school_name','School'), academic_session=configs[0]['session_name'], class_id=str(u.get('class_id','')), section=str(u.get('sec_id','')))
 
 def valid(u):
     return u and u.get('active',True) is not False and u.get('status','').lower() not in ('inactive','disabled') and u.get('role') in ('admin','teacher') and (u['role']=='admin' or (u.get('class_id') and u.get('sec_id')))
@@ -81,13 +82,13 @@ def dashboard():
 def module(name):
     from bson import ObjectId
     from fee_entry import ledger, MONTHS
-    from report_card import get_result
-    from transport import schedule
     import math
     p,_=auth(); admin=p['role']=='admin'
     common={'students','report','homework','notice','circular','chat'}
     allowed=common | ({'monthly','defaulters','ledger','attendance','staff','result','merit','transport'} if admin else {'attendance','attendance_report','marks'})
     if name not in allowed: abort(403)
+    if name in ('result','merit'): from report_card import get_result
+    if name=='transport': from transport import schedule
     scope={k:p[k] for k in ('school_id','academic_session')}; q=dict(scope,status='Active')
     d=request.get_json(silent=True) if request.method=='POST' else request.args
     if not hasattr(d,'get'): abort(400)
@@ -104,6 +105,8 @@ def module(name):
     try: date.fromisoformat(day)
     except ValueError: abort(400)
     if month not in MONTHS: abort(400)
+    exams_config,subjects_config=config(scope,cls)
+    maximum_config=configured_maximum(scope,cls,exam,subject)
     rows=[]
     def add(title,detail,**extra): rows.append(dict(title=str(title),detail=str(detail),**extra))
     def who(s):return f"{s.get('student_name','')} | {s.get('adm_code','')} | {s.get('class','')} {s.get('sec','')}"
@@ -117,13 +120,17 @@ def module(name):
             db().attendance.update_one(dict(scope,date=day,adm_code=adm),{'$set':dict(scope,date=day,adm_code=adm,student_name=s['student_name'],**{'class':cls,'section':sec,'status':status})},upsert=True)
         elif name=='marks' and not admin:
             s=require_student()
-            try: marks=float(val('marks')); maximum=float(val('maximum','100'))
+            try: marks=float(val('marks')); maximum=maximum_config
             except ValueError:abort(400)
-            if not exam or not subject or not math.isfinite(marks) or not math.isfinite(maximum) or not 0<=marks<=maximum or maximum<=0:abort(400)
+            if exam not in exams_config or subject not in subjects_config or not math.isfinite(marks) or not math.isfinite(maximum) or not 0<=marks<=maximum or maximum<=0:abort(400)
             db().marks.update_one(dict(scope,adm_code=adm,exam=exam,subject=subject),{'$set':dict(scope,adm_code=adm,exam=exam,subject=subject,marks=marks,max_marks=maximum,student_name=s['student_name'],**{'class':cls,'section':sec,'teacher_name':p['name'],'updated_at':datetime.now(IST)})},upsert=True)
         elif name=='homework' and not admin:
             body=val('body',limit=4000); due=val('due_date'); ident=val('id')
-            if not subject or not body:abort(400)
+            if val('action')=='delete':
+                if not ObjectId.is_valid(ident):abort(400)
+                if not db().homework.delete_one(dict(scope,_id=ObjectId(ident),**{'class':cls,'section':sec})).deleted_count:abort(404)
+                return jsonify(success=True)
+            if subject not in subjects_config or not body:abort(400)
             if due:
                 try: date.fromisoformat(due)
                 except ValueError:abort(400)
@@ -196,7 +203,7 @@ def module(name):
         hq=dict(scope)
         if cls:hq['class']=cls
         if sec:hq['section']=sec
-        for r in db().homework.find(hq).sort('given_date',-1).limit(500):add(r['subject'],f"{r.get('class','')} {r.get('section','')} | {r.get('given_date','')} | Due {r.get('due_date','')}\n{r['description']}",id=str(r['_id']))
+        for r in db().homework.find(hq).sort('given_date',-1).limit(500):add(r['subject'],f"{r.get('class','')} {r.get('section','')} | {r.get('given_date','')} | Due {r.get('due_date','')}\n{r['description']}",id=str(r['_id']),subject=r.get('subject',''),body=r.get('description',''),date=r.get('given_date',''),due_date=r.get('due_date',''))
     elif name in ('notice','circular'):
         for r in db().school_announcements.find(dict(scope,kind=name,active=True)).sort('created',-1).limit(500):
             if admin or str(r.get('class','')).casefold() in ('','all',cls.casefold()):add(r['title'],r['body'])
@@ -207,4 +214,4 @@ def module(name):
         for s in students:
             a=schedule(s)[month]
             if a['stand'] not in ('','NIL',None):add(who(s),f"Bus {a['bus']} | {a['stand']} | ₹{a['rate']*a['percent']/100:.2f}")
-    return jsonify(success=True,rows=rows,students=[dict(admission=a,name=who(s)) for a,s in roster.items()])
+    return jsonify(success=True,rows=rows,exams=exams_config,subjects=subjects_config,maximum=maximum_config,students=[dict(admission=a,name=who(s)) for a,s in roster.items()])

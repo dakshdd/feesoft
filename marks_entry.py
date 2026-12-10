@@ -1,7 +1,9 @@
 from academic_scope import academic_scope, roster_scope
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash
 from db import master_col
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+import math
+from exam_config import config, maximum
 
 marks_entry_bp = Blueprint("marks_entry_bp", __name__)
 
@@ -34,21 +36,19 @@ def teacher_marks_entry():
 
     marks_collection = master_col.database["marks"]
 
+    scope = academic_scope()
+    exams, subjects = config(scope, teacher_class)
     if request.method == "POST":
 
         exam = request.form.get("exam", "").strip()
         subject = request.form.get("subject", "").strip()
 
-        try:
-            max_marks = float(request.form.get("max_marks", 100))
-        except:
-            max_marks = 100
-
-        if not exam or not subject:
-            flash("Please select Exam and Subject.", "danger")
+        if exam not in exams or subject not in subjects:
+            flash("Select a configured exam and subject.", "danger")
             return redirect(url_for("marks_entry_bp.teacher_marks_entry"))
+        max_marks = maximum(scope, teacher_class, exam, subject)
 
-        now = datetime.now()
+        now = datetime.now(timezone(timedelta(hours=5,minutes=30)))
 
         for student in students:
 
@@ -67,7 +67,7 @@ def teacher_marks_entry():
             except:
                 continue
 
-            if marks < 0 or marks > max_marks:
+            if not math.isfinite(marks) or marks < 0 or marks > max_marks:
                 continue
 
             marks_collection.update_one(
@@ -109,7 +109,8 @@ def teacher_marks_entry():
 
     exam = request.args.get("exam", "")
     subject = request.args.get("subject", "")
-    max_marks = request.args.get("max_marks", "100")
+    max_marks = maximum(scope, teacher_class, exam, subject)
+    maxima = {e:{s:maximum(scope,teacher_class,e,s) for s in subjects} for e in exams}
 
     existing = {}
 
@@ -133,5 +134,5 @@ def teacher_marks_entry():
         exam=exam,
         subject=subject,
         max_marks=max_marks,
-        existing=existing
+        exams=exams, subjects=subjects, maxima=maxima, existing=existing
     )

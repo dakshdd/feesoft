@@ -366,6 +366,9 @@ app.register_blueprint(communication_bp)
 from ai_assistant import register_ai
 register_ai(app, dashboard_attendance)
 
+from exam_config import bp as exam_config_bp
+app.register_blueprint(exam_config_bp)
+
 from mobile_staff import mobile_staff_bp
 app.register_blueprint(mobile_staff_bp)
 
