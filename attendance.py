@@ -240,6 +240,9 @@ def get_students():
 
 @attendance_bp.route("/save_attendance", methods=["POST"])
 def save_attendance():
+    from security_admin import require
+    if session.get("role")=="teacher":
+        require("attendance","add"); require("attendance","edit")
     data = request.json or {}
     date = str(data.get("date", "")).strip()
 

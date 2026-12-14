@@ -28,7 +28,10 @@ def auth():
     if not s: abort(401)
     u=users_collection.find_one({'_id':s['user_id']})
     if not valid(u) or u['role']!=s['role'] or digest(u.get('password_hash',''))!=s['password_version']: abort(401)
-    return profile(u),key
+    p=profile(u); p['username']=u['username'];
+    from security_admin import is_super
+    if p['role']=='admin' and not is_super(p['role'],p['username']): abort(403)
+    return p,key
 
 @mobile_staff_bp.after_request
 def no_cache(response):
@@ -48,6 +51,8 @@ def login():
     matches=list(users_collection.find({'username':{'$regex':'^'+re.escape(username.strip())+'$','$options':'i'},'role':role}).limit(2))
     u=matches[0] if len(matches)==1 else None
     if not valid(u) or not check_password_hash(u.get('password_hash',''),password): return jsonify(success=False,message='Invalid login'),401
+    from security_admin import is_super
+    if role=='admin' and not is_super(role,u['username']): abort(403)
     p=profile(u); token=secrets.token_urlsafe(32)
     db().mobile_staff_sessions.insert_one({'_id':digest(token),'user_id':u['_id'],'role':role,'password_version':digest(u['password_hash']),'expires':now+timedelta(hours=8)})
     return jsonify(success=True,token=token,profile=p)
@@ -75,6 +80,8 @@ def dashboard():
                 amount=t['paid']+t['late']; mode=t.get('mode','Other'); modes[mode]=modes.get(mode,0)+amount
                 rows.append(dict(receipt=t.get('receipt_no',''),student=s.get('student_name',''),mode=mode,amount=amount/100))
         out.update(date=day, collection={k:v/100 for k,v in modes.items()}, total=sum(modes.values())/100, receipts=rows)
+    from security_admin import allowed as grant
+    if p['role']=='teacher' and not grant(p['role'],p['school_id'],p['username'],'students'): students=[]; out['total_students']=0
     out['students']=[{k:str(s.get(k,'')) for k in ('adm_code','student_name','class','sec')} for s in students]
     return jsonify(success=True,**out)
 
@@ -87,6 +94,16 @@ def module(name):
     common={'students','report','homework','notice','circular','chat'}
     allowed=common | ({'monthly','defaulters','ledger','attendance','staff','result','merit','transport'} if admin else {'attendance','attendance_report','marks'})
     if name not in allowed: abort(403)
+    from security_admin import allowed as grant
+    def check(action='view'):
+        if not grant(p['role'],p['school_id'],p['username'],name,action): abort(403)
+    check()
+    if request.method=='POST' and not admin:
+        payload=request.get_json(silent=True) or {}
+        if not isinstance(payload,dict): abort(400)
+        if name in ('attendance','marks'): check('add'); check('edit')
+        elif name=='homework': check('delete' if payload.get('action')=='delete' else 'edit' if payload.get('id') else 'add')
+        elif name=='chat': check('add')
     if name in ('result','merit'): from report_card import get_result
     if name=='transport': from transport import schedule
     scope={k:p[k] for k in ('school_id','academic_session')}; q=dict(scope,status='Active')

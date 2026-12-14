@@ -1,3 +1,5 @@
+import hashlib
+import re
 import os
 import json
 from datetime import datetime, timedelta, timezone
@@ -100,7 +102,7 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
         user = users_collection.find_one({
-            "username": {"$regex": f"^{username}$", "$options": "i"}
+            "username": {"$regex": f"^{re.escape(username)}$", "$options": "i"}
         })
 
         valid = False
@@ -111,7 +113,7 @@ def login():
             except Exception:
                 valid = False
 
-        if valid:
+        if valid and user.get("active", True) is not False and str(user.get("status", "")).lower() not in ("inactive", "disabled"):
             session.clear()
             session.permanent = True
             role = user.get("role", "user")
@@ -132,6 +134,8 @@ def login():
             if role in ["admin", "clerk"]:
                 session["user"] = user.get("username", username)
                 session["role"] = role
+                session["account_id"] = str(user["_id"])
+                session["account_version"] = hashlib.sha256(user.get("password_hash", "").encode()).hexdigest()
                 session["school_id"] = user.get("school_id") or "SCHOOL001"
                 return redirect(url_for("dashboard"))
 
@@ -262,7 +266,7 @@ def create_user():
         if role not in ["admin", "teacher", "parent", "clerk"]:
             return page_error("Invalid role!")
         if users_collection.find_one({
-            "username": {"$regex": f"^{username}$", "$options": "i"}
+            "username": {"$regex": f"^{re.escape(username)}$", "$options": "i"}
         }):
             return page_error("User already exists!")
 

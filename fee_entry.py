@@ -378,7 +378,7 @@ def fee_entry():
     rows=ledger(s) if s else {}
     return page(TEMPLATE,students=students,s=s,rows=rows,labels=labels(s) if s else {},q=q,year=active_year(),csrf=csrf(),token=secrets.token_urlsafe(24),bal=balance(rows),fines={m:fine(m) for m in rows},error=request.args.get("error",""))
 TEMPLATE="""
-<h2>Dynamic Fee Entry — {{year}}</h2><p class="err">{{error}}</p>
+<h2>Dynamic Fee Entry — {{year}}</h2><p class="err">{{error}}</p>{% if request.args.get("saved")=="1" %}<p style="color:green">Payment saved. Receipt printing is not permitted.</p>{% endif %}
 <label for="searchBox"><b>Search Student</b></label><br>
 <input id="searchBox" value="{{q}}" placeholder="Student name / Admission Code..." autocomplete="off" style="width:100%;box-sizing:border-box;margin:4px 0">
 <select id="studentList" size="5" aria-label="Search results" style="width:100%;box-sizing:border-box;margin:4px 0">{% if s %}<option value="{{s.adm_code}}" selected>{{s.student_name}} | {{s.adm_code}} | Class {{s.class}}</option>{% endif %}</select>
@@ -400,7 +400,7 @@ timer=setTimeout(async()=>{try{const u=new URL({{url_for('.live_student_search')
 <div style="background:#eef5ff;padding:12px;border-radius:8px"><p>Previous Session Dues: ₹<output id="sessionDue">0.00</output> | Previous Months Dues: ₹<output id="previousDue">0.00</output> | Selected Months Fee: ₹<output id="selectedDue">0.00</output></p><b>Total Payable: ₹<output id="due">0.00</output></b><p>Earlier outstanding is included automatically and paid first.</p></div><label>Paid ₹<input id="amount" name="amount" type="number" min=".01" step=".01" required></label><label>Late fine ₹<input id="fine" name="fine" type="number" min="0" step=".01" value="0" required></label><select name="mode" id="paymentMode"><option>Cash</option><option>Online</option><option>Cheque</option><option>UPI</option></select>
 <span id="referenceFields" hidden><label id="referenceLabel" for="paymentReference">Transaction Number</label><input id="paymentReference" name="payment_reference" maxlength="80" disabled></span>
 <span id="chequeFields" hidden><label>Cheque Number<input name="cheque_number" maxlength="40" disabled></label><label>Cheque Date<input type="date" name="cheque_date" disabled></label><label>Bank Name<input name="bank_name" maxlength="100" disabled></label><label>Branch Name<input name="branch_name" maxlength="100" disabled></label></span>
-<script>(()=>{const mode=document.getElementById('paymentMode');function update(){const ref=['Online','UPI'].includes(mode.value),ch=mode.value==='Cheque';document.getElementById('referenceLabel').textContent=mode.value==='UPI'?'UPI Transaction Number':'Transaction Number';for(const [id,active] of [['referenceFields',ref],['chequeFields',ch]]){const el=document.getElementById(id);el.hidden=!active;el.querySelectorAll('input').forEach(x=>{x.disabled=!active;x.required=active&&x.name!=='branch_name';});}}mode.addEventListener('change',update);update();})();</script><input name="remark" placeholder="Remark"><button>Save Payment</button></form>
+<script>(()=>{const mode=document.getElementById('paymentMode');function update(){const ref=['Online','UPI'].includes(mode.value),ch=mode.value==='Cheque';document.getElementById('referenceLabel').textContent=mode.value==='UPI'?'UPI Transaction Number':'Transaction Number';for(const [id,active] of [['referenceFields',ref],['chequeFields',ch]]){const el=document.getElementById(id);el.hidden=!active;el.querySelectorAll('input').forEach(x=>{x.disabled=!active;x.required=active&&x.name!=='branch_name';});}}mode.addEventListener('change',update);update();})();</script><input name="remark" placeholder="Remark">{% if module_allowed('fee_entry_bp','add') %}<button>Save Payment</button>{% else %}<p>View only — saving is not permitted.</p>{% endif %}</form>
 <script>
 const boxes=[...document.querySelectorAll('[name=months]')], order={{rows.keys()|list|tojson}};
 function updateDue(){
@@ -426,6 +426,12 @@ boxes.forEach(x=>x.addEventListener('change',updateDue));
 def student_photo(adm_code):
     if not roster(adm_code):abort(404)
     return photo_response(db.students_photos,adm_code)
+def payment_saved(receipt_no, adm):
+    from security_admin import permitted
+    if permitted('receipt_bp','print'):
+        return redirect(url_for('.reprint_receipt',receipt_no=receipt_no))
+    return redirect(url_for('.fee_entry',adm_code=adm,saved='1'))
+
 @fee_entry_bp.route("/receive",methods=["POST"])
 def receive_payment():
     verify()
@@ -436,7 +442,7 @@ def receive_payment():
     try:
         if not token:raise ValueError("Missing payment token")
         for t in s.get("fee_payments",[]):
-            if t["token"]==token:return redirect(url_for(".reprint_receipt",receipt_no=t["receipt_no"]))
+            if t["token"]==token:return payment_saved(t["receipt_no"],adm)
         rows=ledger(s)
         selected,parts=selection_breakdown(rows,request.form.getlist("months"))
         due=sum(sum(rows[m].values()) for m in selected)
@@ -469,7 +475,7 @@ def receive_payment():
         newbal=balance(rows)-paid
         res=col.update_one(filt,{"$push":{"fee_payments":t},"$inc":{"fee_version":1},"$set":{"paid_fee":(cents(s["total_fee"])+cents(s.get("previous_pending_fee"))-newbal)/100,"balance_fee":newbal/100}})
         if not res.modified_count:raise ValueError("Student ledger changed. Reload before retrying.")
-        return redirect(url_for(".reprint_receipt",receipt_no=t["receipt_no"]))
+        return payment_saved(t["receipt_no"],adm)
     except (ValueError,ArithmeticError) as e:return redirect(url_for(".fee_entry",adm_code=adm,error=str(e)))
 def records(adm=None):
     q=scope()
@@ -541,7 +547,7 @@ CANCEL_TEMPLATE = """
 main{max-width:1600px}.school-header{text-align:center}.school-header h2{color:#174c85;margin:5px}.summary-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:15px 0}.summary-card{background:#eef4ff;padding:12px;border-radius:8px;text-align:center}.summary-card strong{display:block;font-size:20px;margin-top:6px}.search-bar{display:flex;gap:8px}.search-bar input{flex:1}.table-wrap{overflow-x:auto}th,td{font-size:11px;padding:6px;overflow-wrap:anywhere}.cancelled-row{background:#fff0f0}.status-active{color:#15803d;font-weight:bold}.status-cancelled,.err{color:#b91c1c;font-weight:bold}.cancel-button{background:#b91c1c}.bottom-actions{text-align:center}.success-msg{color:#166534;background:#dcfce7;padding:10px}dialog{border:1px solid #ccc;border-radius:10px;padding:24px;width:420px;max-width:85vw}dialog::backdrop{background:#0007}textarea{width:100%;box-sizing:border-box;padding:10px;margin:10px 0}@page{size:A4 landscape;margin:8mm}@media print{body,main{background:white;padding:0;margin:0;max-width:none}.no-print,dialog{display:none!important}.table-wrap{overflow:visible}th,td{font-size:9px;padding:4px}thead{display:table-header-group}tr{break-inside:avoid}.summary-card strong{font-size:14px}}
 </style>
 <div class="school-header"><h2>{{school.school_name or school.name or 'School'}}</h2><p>{{school.address or school.school_address or ''}}</p><h3>TRANSACTION CANCELLATION</h3><p>Academic Session: {{year}}</p></div>
-{% if success %}<p class="success-msg">{{success}}</p>{% endif %}{% if error %}<p class="err">{{error}}</p>{% endif %}
+{% if success %}<p class="success-msg">{{success}}</p>{% endif %}{% if error %}<p class="err">{{error}}</p>{% if request.args.get("saved")=="1" %}<p style="color:green">Payment saved. Receipt printing is not permitted.</p>{% endif %}{% endif %}
 <div class="summary-grid"><div class="summary-card">Active Receipts<strong>{{active_count}}</strong></div><div class="summary-card">Cancelled Receipts<strong>{{cancelled_count}}</strong></div><div class="summary-card">Net Collection<strong>₹{{'%.2f'|format(net/100)}}</strong></div><div class="summary-card">Cancelled Amount<strong>₹{{'%.2f'|format(cancelled_total/100)}}</strong></div></div>
 <p>Summary: entire academic session. Table: current search/filter.</p>
 <div class="search-bar no-print"><input id="searchBox" placeholder="Search Receipt No / Admission No / Student Name" autocomplete="off"><select id="statusFilter"><option value="">All Transactions</option><option value="active">Active</option><option value="cancelled">Cancelled</option></select></div>

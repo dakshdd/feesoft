@@ -1,33 +1,110 @@
 from datetime import datetime, timezone, timedelta
 import secrets
-from flask import Blueprint, request, session, abort, render_template, redirect, url_for, g
+import re
+from werkzeug.security import check_password_hash, generate_password_hash
+from pymongo.errors import DuplicateKeyError
+from flask import Blueprint, request, session, abort, render_template, redirect, url_for, g, flash, jsonify, render_template_string
+from pymongo.errors import PyMongoError
 from db import school_db, users_collection
-
 bp = Blueprint('security_admin', __name__)
-MODULES = {'master_bp':'Admission','fee_entry_bp':'Fee Entry','receipt_bp':'Receipts','studledg_bp':'Ledger','dailyreport_bp':'Daily Report','defaulter_bp':'Defaulters','fee_reminder_bp':'Fee Reminder'}
 IST = timezone(timedelta(hours=5, minutes=30))
+CLERK = {'master_bp':('Admission','view add print'),'fee_entry_bp':('Fee Entry','view add'),'receipt_bp':('Receipts','view print'),'studledg_bp':('Ledger','view print'),'dailyreport_bp':('Daily Report','view print'),'defaulter_bp':('Defaulters','view print'),'fee_reminder_bp':('Fee Reminder','view add')}
+TEACHER = {'attendance':('Attendance Entry','view add edit'),'attendance_report':('Attendance Report','view print'),'students':('Student List (mobile)','view'),'marks':('Marks Entry','view add edit'),'report':('Report Card','view print'),'homework':('Homework','view add edit delete'),'notice':('Notice Board','view'),'circular':('Circular','view'),'chat':('Chat Box','view add')}
+ADMIN={'home': ('Dashboard', 'view'), 'master_bp': ('Admission', 'view'), 'fee_entry_bp': ('Fee Entry', 'view'), 'receipt_bp': ('Receipts', 'view'), 'studledg_bp': ('Student Ledger', 'view'), 'dailyreport_bp': ('Daily Report', 'view'), 'defaulter_bp': ('Defaulters', 'view'), 'fee_reminder_bp': ('Fee Reminder', 'view'), 'expense_bp': ('Expenses', 'view'), 'payroll_bp': ('Payroll', 'view'), 'library_bp': ('Library', 'view'), 'exam_config': ('Exam Configuration', 'view'), 'report_card_bp': ('Report Cards', 'view'), 'marks_entry_bp': ('Marks Entry', 'view'), 'attendance_bp': ('Attendance', 'view'), 'transport_bp': ('Transport', 'view'), 'transport_settings': ('Transport Settings', 'view'), 'school_settings': ('School Settings', 'view'), 'academic_sessions': ('Academic Sessions', 'view'), 'fee_heads': ('Fee Heads', 'view'), 'dynamic_structure': ('Fee Structure', 'view'), 'student_promotion': ('Promotion', 'view'), 'student_crud_bp': ('Student Modify', 'view'), 'classrpt_bp': ('Class Report', 'view'), 'tc_issue_bp': ('Transfer Certificate', 'view'), 'teachers_staff_bp': ('Teachers and Staff', 'view'), 'school_communication': ('Communication', 'view'), 'homework_bp': ('Homework', 'view'), 'timetable_bp': ('Timetable', 'view'), 'direct_upi_bp': ('UPI Verification', 'view'), 'transaction_cancel': ('Transaction Cancel', 'view'), 'feestru_bp': ('Fee Structure Legacy', 'view')}
+ADMIN.pop('teachers_staff_bp',None)
+ADMIN.update({k:CLERK[k] for k in ('master_bp','fee_entry_bp','receipt_bp','studledg_bp','dailyreport_bp')})
+ROLES={'admin':ADMIN,'clerk':CLERK,'teacher':TEACHER}
+def super_identity():
+    # One permanent owner for this database; never fall back after initialization.
+    owners = school_db.security_identity
+    owner = owners.find_one({'_id':'super_admin'})
+    if owner is None:
+        matches = list(users_collection.find({'role':'admin','username':{'$regex':'^admin$','$options':'i'}}).limit(2))
+        if len(matches) != 1: return None
+        try:
+            owners.insert_one({'_id':'super_admin','user_id':matches[0]['_id']})
+        except DuplicateKeyError: pass
+        owner = owners.find_one({'_id':'super_admin'})
+    return owner.get('user_id') if owner else None
+
+def is_super(role, username):
+    if role != 'admin' or not username: return False
+    uid = super_identity()
+    return uid is not None and users_collection.find_one({'_id':uid,'role':'admin','username':username,'active':{'$ne':False},'status':{'$nin':['inactive','disabled']}}) is not None
+def super_admin():
+    return session.get('role')=='admin' and bool(session.get('account_id')) and str(super_identity())==session['account_id'] and is_super('admin',session.get('user'))
+def admin_module(ep):
+    if ep in ('home',): return ep
+    if ep.startswith('fee_entry_bp.') and 'cancel' in ep: return 'transaction_cancel'
+    return ep.split('.')[0]
+def admin_menu_allowed(ep):
+    return super_admin() or permitted(admin_module(ep))
 def school(): return session.get('school_id') or 'SCHOOL001'
-def policy():
-    return school_db.user_permissions.find_one({'school_id':school(),'username':session.get('user')})
-def permitted(module, write=False):
-    if session.get('role') != 'clerk': return True
-    p = policy()
-    return p is None or module in p.get('write' if write else 'view', [])
+def allowed(role, sid, username, module, action='view'):
+    if is_super(role,username): return True
+    if not username or module not in ROLES.get(role,{}): return False
+    if action not in ROLES[role][module][1].split(): return False
+    key=(role,sid,username)
+    cache=g.setdefault('permission_cache',{})
+    if key not in cache:
+        cache[key]=school_db.user_permissions.find_one({'school_id':sid,'username':username,'role':role})
+        if cache[key] is None and role=='clerk': cache[key]=school_db.user_permissions.find_one({'school_id':sid,'username':username,'role':{'$exists':False}})
+    p=cache[key]
+    if p is None: return role!='admin'
+    if 'grants' in p: return 'view' in p['grants'].get(module,[]) and action in p['grants'].get(module,[])
+    return module in p.get('view',[]) and (action in ('view','print') or module in p.get('write',[]))
+def permitted(module, action='view'):
+    if isinstance(action,bool): action='add' if action else 'view'
+    return allowed(session.get('role'),school(),session.get('user'),module,action)
+def require(module,action='view'):
+    if not permitted(module,action): abort(403)
 def install(app):
+    @app.errorhandler(403)
+    def permission_denied(error):
+        message = 'You do not have permission to perform this action. Please contact the administrator.'
+        if request.is_json or request.path.startswith('/api/'):
+            return jsonify(success=False, message=message), 403
+        return render_template_string('<main style="font:16px Arial;padding:30px;color:#9b2525"><h2>Access denied</h2><p>{{message}}</p><button onclick="history.back()">Go Back</button></main>', message=message), 403
     @app.context_processor
-    def context(): return {'module_allowed':permitted}
+    def context(): return {'module_allowed':permitted,'super_admin':super_admin,'admin_menu_allowed':admin_menu_allowed}
     @app.before_request
     def security_guard():
-        g.audit_actor = session.get('user')
-        g.audit_school = school()
-        g.audit_role = session.get('role')
-        if g.audit_role == 'clerk' and request.blueprint in MODULES:
-            # A read-only grant blocks every request to a route supporting writes,
-            # including GET, because legacy handlers may mutate via GET.
-            rule = request.url_rule
-            write = bool(rule and set(rule.methods or ()) & {'POST','PUT','PATCH','DELETE'}) or request.method not in ('GET','HEAD','OPTIONS')
-            if not permitted(request.blueprint) or (write and not permitted(request.blueprint, True)):
-                abort(403)
+        g.audit_actor=session.get('user'); g.audit_school=school(); g.audit_role=session.get('role')
+        role=g.audit_role; ep=request.endpoint or ''; b=request.blueprint; name=ep.rsplit('.',1)[-1]; post=request.method=='POST'
+        if role=='admin':
+            import hashlib
+            u=users_collection.find_one({'username':session.get('user'),'role':'admin'})
+            if not u or str(u['_id'])!=session.get('account_id') or hashlib.sha256(u.get('password_hash','').encode()).hexdigest()!=session.get('account_version') or u.get('active',True) is False or str(u.get('status','')).lower() in ('inactive','disabled'):
+                session.clear()
+                return redirect(url_for('login'))
+        if role not in ROLES or super_admin(): return
+        if ep in ('static','login','logout','dashboard','teacher_login_bp.teacher_login','teacher_login_bp.teacher_dashboard','teacher_login_bp.teacher_logout') or b=='mobile_staff': return
+        if role=='admin':
+            m=admin_module(ep)
+            if m not in ADMIN: abort(403)
+            action='view'
+            if m in ('master_bp','fee_entry_bp') and name in ('save_master','save_planned','receive_payment'): action='add'
+            if name=='admission_detail' or (m=='dailyreport_bp' and request.form.get('export')): action='print'
+            if name=='reprint_receipt': require('fee_entry_bp'); require('receipt_bp','print'); return
+            require(m,action)
+            return
+        if role=='clerk':
+            if b not in CLERK or name=='transaction_cancel_home': abort(403)
+            if name=='reprint_receipt': require('fee_entry_bp'); require('receipt_bp','print'); return
+            action='view'
+            if name in ('save_master','save_planned','receive_payment','open_chat','send'): action='add'
+            if name=='admission_detail' or (b=='dailyreport_bp' and request.form.get('export')): action='print'
+            require(b,action)
+        else:
+            if b=='attendance_bp':
+                if name not in ('teacher_attendance','teacher_attendance_students','teacher_attendance_report','attendance_entry','get_students','save_attendance','load_attendance','monthly_attendance_data'): abort(403)
+                require('attendance_report' if name in ('teacher_attendance_report','monthly_attendance_data') else 'attendance')
+            elif b=='marks_entry_bp': require('marks')
+            elif b=='homework_bp' and name.startswith('teacher_homework'):
+                require('homework', 'delete' if name.endswith('_delete') else 'edit' if name.endswith('_edit') else 'add' if name.endswith('_add') else 'view')
+            elif b=='report_card_bp' and name!='examination_analysis': require('report','print' if name=='print_all_report_cards' else 'view')
+            elif ep=='school_communication.teacher_communication': require(request.view_args['kind'],'add' if post else 'view')
+            else: abort(403)
     @app.after_request
     def audit(response):
         actor = getattr(g,'audit_actor',None) or session.get('user')
@@ -37,29 +114,36 @@ def install(app):
                 school_db.audit_events.insert_one({'school_id':getattr(g,'audit_school',school()) if getattr(g,'audit_actor',None) else school(),'username':actor,'role':getattr(g,'audit_role',None) or session.get('role'),'endpoint':endpoint,'method':request.method,'status':response.status_code,'time_ist':datetime.now(IST).isoformat(timespec='seconds')})
             except Exception:
                 app.logger.exception('Audit event write failed')
+        if session.get('role') in ROLES or request.blueprint == 'security_admin':
+            response.headers['Cache-Control'] = 'no-store, private'
         return response
 
 @bp.before_request
 def admin_only():
-    if not session.get('user') or session.get('role') != 'admin': abort(403)
-    if request.method == 'POST' and (not session.get('security_csrf') or not secrets.compare_digest(session['security_csrf'],request.form.get('csrf',''))): abort(400)
-
+    if not super_admin(): abort(403)
+    if request.method=='POST' and not secrets.compare_digest(session.get('security_csrf','!'),request.form.get('csrf','')): abort(400)
 @bp.route('/permissions',methods=['GET','POST'])
 def permissions():
-    roster = list(users_collection.find({'school_id':school(),'role':'clerk'},{'username':1}))
-    names = sorted({u['username'] for u in roster if u.get('username')})
-    selected = request.values.get('username','')
+    role=request.values.get('role','clerk')
+    if role not in ROLES: abort(400)
+    modules=ROLES[role]
+    names=sorted({u['username'] for u in users_collection.find({'school_id':school(),'role':role}) if u.get('username') and not is_super(role,u['username'])})
+    selected=request.values.get('username','')
     if selected and selected not in names: abort(404)
-    if request.method == 'POST':
+    if request.method=='POST':
         if not selected: abort(400)
-        view = sorted(set(request.form.getlist('view')) & MODULES.keys())
-        write = sorted(set(request.form.getlist('write')) & set(view))
-        school_db.user_permissions.update_one({'school_id':school(),'username':selected},{'$set':{'view':view,'write':write,'updated_by':session['user'],'updated_at':datetime.now(IST).isoformat()}},upsert=True)
-        return redirect(url_for('.permissions',username=selected))
-    p = school_db.user_permissions.find_one({'school_id':school(),'username':selected}) if selected else None
+        grants={m:[a for a in spec.split() if m+':'+a in request.form.getlist('grant')] for m,(_,spec) in modules.items()}
+        grants={m:v if 'view' in v else [] for m,v in grants.items()}
+        try:
+            result = school_db.user_permissions.update_one({'school_id':school(),'username':selected,'role':role},{'$set':{'grants':grants,'updated_by':session['user'],'updated_at':datetime.now(IST).isoformat()}},upsert=True)
+            if not result.acknowledged: raise RuntimeError('Unacknowledged write')
+            flash('Permissions saved successfully.', 'permission_success')
+        except (PyMongoError, RuntimeError):
+            flash('Unable to save permissions. Please retry.', 'permission_error')
+        return redirect(url_for('.permissions',role=role,username=selected))
     session.setdefault('security_csrf',secrets.token_urlsafe(32))
-    return render_template('security_permissions.html',names=names,selected=selected,modules=MODULES,policy=p,csrf=session['security_csrf'])
-
+    grants={m:[a for a in spec.split() if allowed(role,school(),selected,m,a)] for m,(_,spec) in modules.items()} if selected else {}
+    return render_template('security_permissions.html',role=role,names=names,selected=selected,modules=modules,grants=grants,csrf=session['security_csrf'])
 @bp.get('/audit')
 def events():
     q={'school_id':school()}
@@ -68,3 +152,32 @@ def events():
         if value: q[field]=value
     rows=list(school_db.audit_events.find(q).sort('_id',-1).limit(500))
     return render_template('security_audit.html',rows=rows)
+
+@bp.route('/my-account', methods=['GET','POST'])
+def my_account():
+    uid=super_identity()
+    u=users_collection.find_one({'_id':uid,'role':'admin'})
+    if not u: abort(403)
+    session.setdefault('security_csrf',secrets.token_urlsafe(32))
+    error=''
+    if request.method=='POST':
+        name=request.form.get('username','').strip()
+        current=request.form.get('current_password','')
+        password=request.form.get('new_password','')
+        confirm=request.form.get('confirm_password','')
+        if not check_password_hash(u['password_hash'],current): error='Current password is incorrect.'
+        elif not re.fullmatch(r'[A-Za-z0-9_.-]{3,64}',name): error='Use 3 to 64 letters, numbers, dots, underscores or hyphens.'
+        elif password != confirm: error='New passwords do not match.'
+        elif password and (len(password)<12 or len(password)>128 or password!=password.strip()): error='Use 12 to 128 characters without leading or trailing spaces.'
+        elif name==u['username'] and not password: error='No changes entered.'
+        elif users_collection.find_one({'_id':{'$ne':uid},'username':{'$regex':'^'+re.escape(name)+'$','$options':'i'}}): error='Username already exists.'
+        else:
+            try:
+                # Rotate the hash even on rename to invalidate existing mobile and web sessions.
+                result=users_collection.update_one({'_id':uid,'username':u['username'],'password_hash':u['password_hash']},{'$set':{'username':name,'password_hash':generate_password_hash(password or current)}})
+                if result.modified_count==1:
+                    session.clear()
+                    return render_template_string('''<main style="font:16px Arial;padding:30px"><h2>Account updated successfully.</h2><p>Please sign in with your updated credentials.</p><a target="_top" href="{{url_for('login')}}">Login again</a></main>''')
+                error='Account changed. Please sign in again.'
+            except PyMongoError: error='Unable to update account. Please retry.'
+    return render_template('my_account.html',username=u['username'],csrf=session['security_csrf'],error=error)

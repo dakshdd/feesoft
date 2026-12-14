@@ -39,6 +39,8 @@ def teacher_marks_entry():
     scope = academic_scope()
     exams, subjects = config(scope, teacher_class)
     if request.method == "POST":
+        from security_admin import require
+        require("marks","add"); require("marks","edit")
 
         exam = request.form.get("exam", "").strip()
         subject = request.form.get("subject", "").strip()
