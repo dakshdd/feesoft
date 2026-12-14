@@ -168,7 +168,7 @@ def my_account():
         if not check_password_hash(u['password_hash'],current): error='Current password is incorrect.'
         elif not re.fullmatch(r'[A-Za-z0-9_.-]{3,64}',name): error='Use 3 to 64 letters, numbers, dots, underscores or hyphens.'
         elif password != confirm: error='New passwords do not match.'
-        elif password and (len(password)<12 or len(password)>128 or password!=password.strip()): error='Use 12 to 128 characters without leading or trailing spaces.'
+        elif password and (len(password)<9 or len(password)>12 or password!=password.strip()): error='Use 9 to 12 characters without leading or trailing spaces.'
         elif name==u['username'] and not password: error='No changes entered.'
         elif users_collection.find_one({'_id':{'$ne':uid},'username':{'$regex':'^'+re.escape(name)+'$','$options':'i'}}): error='Username already exists.'
         else:
