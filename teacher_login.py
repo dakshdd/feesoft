@@ -97,4 +97,4 @@ def teacher_logout():
 
     flash("Logged Out Successfully", "success")
 
-    return redirect(url_for("teacher_login_bp.teacher_login"))
+    return redirect(url_for("login"))

@@ -372,5 +372,26 @@ app.register_blueprint(exam_config_bp)
 from mobile_staff import mobile_staff_bp
 app.register_blueprint(mobile_staff_bp)
 
+from expense import expense_bp
+app.register_blueprint(expense_bp, url_prefix="/expense")
+
+from payroll import payroll_bp
+app.register_blueprint(payroll_bp, url_prefix="/payroll")
+
+from library import library_bp
+app.register_blueprint(library_bp, url_prefix="/library")
+
+from timetable import timetable_bp
+app.register_blueprint(timetable_bp, url_prefix="/timetable")
+from backup_restore import backup_bp
+app.register_blueprint(backup_bp, url_prefix="/backup")
+
+from security_admin import bp as security_bp, install as install_security
+app.register_blueprint(security_bp, url_prefix="/security")
+install_security(app)
+
+from direct_upi import bp as direct_upi_bp
+app.register_blueprint(direct_upi_bp,url_prefix="/direct-upi")
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)

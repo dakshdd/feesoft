@@ -13,7 +13,8 @@ def config(scope,cls=''):
     return e.get('values',EXAMS),s.get('values',SUBJECTS)
 def maximum(scope,cls,exam,subject):
     row=db().exam_configuration.find_one(dict(scope,kind='maximum',class_id=cls,exam=exam,subject=subject)) or {}
-    return row.get('value',100)
+    value = row.get('value',100)
+    return int(value) if float(value).is_integer() else value
 @bp.route('/exam-config/<mode>',methods=['GET','POST'])
 def index(mode):
     if session.get('role')!='admin' or not session.get('user'): abort(403)
@@ -36,7 +37,8 @@ def index(mode):
             for i,s in enumerate(subjects):
                 try: v=float(request.form.get('max_'+str(i),''))
                 except ValueError: abort(400)
-                if not math.isfinite(v) or not 0<v<=10000: abort(400)
+                if not math.isfinite(v) or not 0<v<=10000 or not v.is_integer(): abort(400)
+                v=int(v)
                 if db().marks.find_one(dict(scope,**{'class':cls},exam=exam,subject=s,max_marks={'$ne':v})): error='Existing marks use a different maximum. Configuration not changed.'; break
                 values.append((s,v))
             if not error:
