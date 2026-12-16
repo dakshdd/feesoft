@@ -1,0 +1,72 @@
+{% macro field(k,label,data,choices,printing=false) %}
+{% set val=data.get(k,'') %}
+<div class="field {% if k in long_fields %}wide{% endif %}">
+<label for="{{k}}">{{label}}</label>
+{% if printing %}
+<div class="print-value">{{mask_id(val) if k in id_fields else (val if val is not none and val != '' else '—')}}</div>
+{% elif k in choices %}
+<select name="{{k}}" id="{{k}}"><option value="">Select</option>
+{% if val and val not in choices[k] %}<option selected>{{val}}</option>{% endif %}
+{% for opt in choices[k] %}<option {% if opt==val %}selected{% endif %}>{{opt}}</option>{% endfor %}</select>
+{% elif k in long_fields %}
+<textarea name="{{k}}" id="{{k}}" maxlength="1000" rows="2">{{val or ''}}</textarea>
+{% elif k in date_fields %}
+<input type="date" name="{{k}}" id="{{k}}" value="{{input_date(val)}}">
+{% elif k in amount_fields %}
+<input type="number" min="0" max="100000000" step="0.01" name="{{k}}" id="{{k}}" value="{{val if val is not none and val!='' else '0'}}">
+{% else %}
+<input name="{{k}}" id="{{k}}" value="{{val if val is not none else ''}}" maxlength="{{12 if k in ['aadhaar_no','father_aadhaar','mother_aadhaar'] else 180}}" {% if k=='student_name' %}required{% endif %} {% if k in ['aadhaar_no','father_aadhaar','mother_aadhaar'] %}inputmode="numeric" pattern="[0-9]{12}"{% elif 'mobile' in k or k in ['contact','alternate_contact','emergency_contact'] %}type="tel"{% elif k=='parent_email' %}type="email"{% endif %}>
+{% endif %}
+</div>
+{% endmacro %}
+{% macro select_field(name,label,options,selected,printing=false,required=false) %}
+<div class="field"><label for="{{name}}">{{label}}</label>
+{% if printing %}<div class="print-value">{{selected or '—'}}</div>{% else %}<select id="{{name}}" name="{{name}}" {% if required %}required{% endif %}>
+<option value="">Select</option>{% if selected and selected not in options %}<option selected>{{selected}}</option>{% endif %}
+{% for opt in options %}<option {% if selected==opt %}selected{% endif %}>{{opt}}</option>{% endfor %}</select>{% endif %}</div>
+{% endmacro %}
+{% macro docs(data,printing=false,editing=false,admin=false) %}
+<section><h2>Document Verification</h2>
+{% if not printing %}<p class="hint">Optional. Upload PDF/JPG/PNG/WEBP up to 3 MB each (12 MB total). Mark verified only after checking the original. Documents are restricted to administrators. Student photo is uploaded above.</p>{% endif %}
+<div class="table-wrap"><table><thead><tr><th>Document</th><th>File</th><th>Verification</th></tr></thead><tbody>
+{% for key,label in doc_types %}{% set meta=data.get('admission_documents',{}).get(key,{}) %}
+<tr><td>{{label}}</td><td>
+{% if key=='student_photo' %}{{'Photo saved' if data.get('photo') else 'Student photo field'}}
+{% elif editing and meta.get('file_id') and not printing %}<a href="{{url_for('student_crud_bp.download_document',adm_code=data.adm_code,document_key=key)}}">Download saved file</a>
+{% elif meta.get('file_id') %}Uploaded{% else %}{{'Not uploaded' if printing or not admin else ''}}{% endif %}
+{% if admin and not printing and key!='student_photo' %}<input type="file" name="doc_{{key}}" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="Upload {{label}}" data-doc="{{key}}">{% endif %}</td>
+<td>{% if admin and not printing %}<label class="check"><input type="checkbox" name="verify_{{key}}" value="1" {% if meta.get('verified') %}checked{% endif %}> Verified</label>{% else %}{{'Verified' if meta.get('verified') else 'Not verified'}}{% endif %}{% if meta.get('verified_by') %}<small>By {{meta.verified_by}}</small>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div></section>
+{% endmacro %}
+{% macro transport_fields(data,choices,stands,buses,months,printing=false,editing=false) %}
+<section><h2>Transport Information</h2><div class="grid">
+{{select_field('transport_required','Transport Facility Required',['Yes','No'],data.get('transport_required') or ('Yes' if data.get('transport_stand') not in ['', 'NIL', none] else 'No'),printing)}}
+<div class="field"><label for="stand">Transport Stand / Route</label>{% if printing %}<div class="print-value">{{data.get('transport_stand','NIL')}}</div>{% else %}
+<select name="transport_stand" id="stand"><option value="NIL">No Transport</option>{% if editing and data.get('transport_stand') not in [none,'','NIL'] and data.get('transport_stand') not in stands|map(attribute='stand')|list %}<option selected>{{data.transport_stand}}</option>{% endif %}
+{% for t in stands %}<option value="{{t.stand}}" {% if t.stand==data.get('transport_stand') %}selected{% endif %}>{{t.stand}}</option>{% endfor %}</select>{% endif %}</div>
+{{select_field('bus_number','Bus Number',buses,data.get('bus_number',''),printing)}}
+{{field('transport_route_number','Route Number',data,choices,printing)}}
+{{field('pickup_point','Pickup Point',data,choices,printing)}}
+{{field('drop_point','Drop Point',data,choices,printing)}}
+{{select_field('transport_start_month','Transport Starting Month',months,data.get('transport_start_month','April'),printing)}}
+</div>{% if not printing %}<small id="bus-hint" class="hint">{% if not buses %}Add buses in Transport Master first. {% endif %}Transport fees use the selected stand's configured rates and chargeable months.</small>{% endif %}</section>
+{% endmacro %}
+{% macro office(data,choices,role,actor,printing=false,editing=false) %}
+<section><h2>Admission Office Use</h2><div class="grid">
+{{field('inquiry_number','Admission Inquiry Number',data,choices,printing)}}
+<div class="field"><label>Admission Taken By</label><div class="print-value">{{data.get('admission_taken_by') or data.get('created_by') or actor}}</div></div>
+<div class="field"><label>Admission Approved By</label><div class="print-value">{{data.get('admission_approved_by') or 'On confirmation'}}</div></div>
+{{select_field('admission_status','Admission Status',['Confirmed'] if data.get('status')=='Active' else (['Pending','Confirmed','Rejected'] if role=='admin' else ['Pending']),data.get('admission_status') or ('Confirmed' if data.get('status')=='Active' or (not editing and role=='admin') else 'Pending'),printing,true)}}
+{{field('remarks','Office Remarks',data,choices,printing)}}
+</div>{% if not printing %}<p class="hint">Pending and rejected applications are not active students. Only administrators can confirm an application. Confirmed admissions cannot be rejected here.</p>{% endif %}</section>
+{% endmacro %}
+{% macro fee_details(data,choices,printing=false) %}
+<div class="grid">
+<div class="field"><label for="discount">Annual Discount (₹)</label>{% if printing %}<div class="print-value">{{data.get('discount',0)}}</div>{% else %}<input type="number" id="discount" name="discount" min="0" step="0.01" value="{{data.get('discount',0)}}">{% endif %}</div>
+{{field('concession_type','Concession Type',data,choices,printing)}}
+{{field('concession_reason','Concession Reason',data,choices,printing)}}
+<div class="field"><label>Concession Approved By</label><div class="print-value">{{data.get('concession_approved_by') or 'Recorded on approval'}}</div></div>
+{{field('security_deposit','Refundable Security Deposit (₹)',data,choices,printing)}}
+</div>
+<p class="hint">Security deposit is a separate registration field, not a charge or receipt. Collect/refund only through your authorized accounting process.</p>
+{% endmacro %}

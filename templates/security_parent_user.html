@@ -1,0 +1,12 @@
+{% extends "security_users_layout.html" %}
+{% block title %}Reset parent password{% endblock %}
+{% block header %}<div class="hero"><div><h1>Reset parent password</h1><p>{{student.adm_code}} · {{student.student_name}}</p></div><a class="btn secondary" href="{{url_for('security_admin.user_management',tab='parents',school_id=school_id)}}">Back to parent logins</a></div>{% endblock %}
+{% block content %}
+<section class="pane"><h2>Student account</h2><div class="detail-grid"><div class="detail-item"><small>Admission code / login</small><strong>{{student.adm_code}}</strong></div><div class="detail-item"><small>Class / section</small><strong>{{student['class']}} {{student.sec}}</strong></div><div class="detail-item"><small>Session</small><strong>{{student.academic_session}}</strong></div></div></section>
+<section class="pane"><h2>Set a new 6-digit password</h2><p class="muted">This updates the password hash in the active student session record. Verify the standalone Parent Portal login after deployment.</p>
+<form method="post" action="{{url_for('security_admin.manage_parent_user',uid=uid,school_id=school_id)}}" autocomplete="off"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="school_id" value="{{school_id}}">
+<div class="form-grid"><div class="field"><label for="pw">New password</label><input id="pw" type="password" name="new_password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="new-password"></div><div class="field"><label for="confirm">Confirm password</label><input id="confirm" type="password" name="confirm_password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="new-password"></div><div class="field"><label for="adminpw">Super Admin password</label><input id="adminpw" type="password" name="current_password" required autocomplete="current-password"></div></div>
+<div class="actions"><button class="btn" type="submit" name="action" value="reset">Reset password</button><button class="btn secondary" type="submit" name="action" value="generate">Generate & reset password</button></div>
+</form>
+</section>
+{% endblock %}

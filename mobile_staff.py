@@ -17,7 +17,8 @@ def profile(u):
     return dict(role=u['role'], name=u.get('teacher_name') or u['username'], school_id=school, school_name=get_school(school).get('school_name','School'), academic_session=configs[0]['session_name'], class_id=str(u.get('class_id','')), section=str(u.get('sec_id','')))
 
 def valid(u):
-    return u and u.get('active',True) is not False and u.get('status','').lower() not in ('inactive','disabled') and u.get('role') in ('admin','teacher') and (u['role']=='admin' or (u.get('class_id') and u.get('sec_id')))
+    from security_admin import account_active
+    return account_active(u) and u.get('role') in ('admin','teacher') and (u['role']=='admin' or (u.get('class_id') and u.get('sec_id')))
 
 def digest(t): return hashlib.sha256(t.encode()).hexdigest()
 
@@ -27,7 +28,8 @@ def auth():
     key=digest(h[7:]); s=db().mobile_staff_sessions.find_one({'_id':key,'expires':{'$gt':datetime.now(timezone.utc)}})
     if not s: abort(401)
     u=users_collection.find_one({'_id':s['user_id']})
-    if not valid(u) or u['role']!=s['role'] or digest(u.get('password_hash',''))!=s['password_version']: abort(401)
+    from security_admin import account_version
+    if not valid(u) or u['role']!=s['role'] or account_version(u)!=s['password_version']: abort(401)
     p=profile(u); p['username']=u['username'];
     from security_admin import is_super
     if p['role']=='admin' and not is_super(p['role'],p['username']): abort(403)
@@ -51,10 +53,11 @@ def login():
     matches=list(users_collection.find({'username':{'$regex':'^'+re.escape(username.strip())+'$','$options':'i'},'role':role}).limit(2))
     u=matches[0] if len(matches)==1 else None
     if not valid(u) or not check_password_hash(u.get('password_hash',''),password): return jsonify(success=False,message='Invalid login'),401
-    from security_admin import is_super
+    from security_admin import is_super, account_version, record_login
     if role=='admin' and not is_super(role,u['username']): abort(403)
     p=profile(u); token=secrets.token_urlsafe(32)
-    db().mobile_staff_sessions.insert_one({'_id':digest(token),'user_id':u['_id'],'role':role,'password_version':digest(u['password_hash']),'expires':now+timedelta(hours=8)})
+    db().mobile_staff_sessions.insert_one({'_id':digest(token),'user_id':u['_id'],'role':role,'password_version':account_version(u),'expires':now+timedelta(hours=8)})
+    record_login(u)
     return jsonify(success=True,token=token,profile=p)
 
 @mobile_staff_bp.post('/logout')

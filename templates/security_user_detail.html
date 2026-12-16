@@ -1,0 +1,22 @@
+{% extends "security_users_layout.html" %}
+{% block title %}Manage {{user.username}}{% endblock %}
+{% block header %}
+<div class="hero"><div><h1>Manage user</h1><p>{{user.username}} · {{role_label}} · {{school_id}}</p></div><a class="btn secondary" href="{{url_for('security_admin.user_management')}}">Back to users</a></div>
+{% endblock %}
+{% block content %}
+<section class="pane"><div class="section-head"><h2>Account details</h2><span class="badge {% if active %}active{% else %}inactive{% endif %}">{% if active %}Active{% else %}Inactive{% endif %}</span></div>
+<div class="detail-grid"><div class="detail-item"><small>Username</small><strong>{{user.username}}</strong></div><div class="detail-item"><small>Role</small><strong>{{role_label}}</strong></div><div class="detail-item"><small>School</small><strong>{{school_id}}</strong></div><div class="detail-item"><small>Last login (IST)</small><strong>{% if user.last_login_ist %}{{user.last_login_ist|string|replace('T',' ')|replace('+05:30','')}}{% else %}Not recorded{% endif %}</strong></div></div>
+<p style="margin-top:15px"><a class="btn secondary" href="{{url_for('security_admin.permissions',role=user.role,username=user.username,account_school=school_id)}}">Manage user permissions</a></p></section>
+
+<section class="pane"><h2>Reset password</h2><p class="muted">Set a new 9–12 character password, or generate a strong password shown only once. Existing sessions are invalidated.</p>
+<form method="post" action="{{url_for('security_admin.manage_user',uid=uid)}}" autocomplete="off">
+<input type="hidden" name="csrf" value="{{csrf}}">
+<div class="form-grid"><div class="field"><label for="pw">New password</label><input type="password" id="pw" name="new_password" minlength="9" maxlength="12" autocomplete="new-password"></div><div class="field"><label for="confirm">Confirm new password</label><input type="password" id="confirm" name="confirm_password" minlength="9" maxlength="12" autocomplete="new-password"></div><div class="field"><label for="adminpw1">Super Admin password</label><input id="adminpw1" type="password" name="current_password" required autocomplete="current-password"></div></div>
+<div class="actions"><button class="btn" type="submit" name="action" value="reset">Reset password</button><button class="btn secondary" type="submit" name="action" value="generate">Generate & reset password</button></div>
+</form></section>
+
+<section class="pane"><h2>Change username</h2><p class="muted">Existing user permissions and a linked teacher record move with the username. The user will need to sign in again.</p><form method="post" action="{{url_for('security_admin.manage_user',uid=uid)}}" autocomplete="off">
+<input type="hidden" name="csrf" value="{{csrf}}"><div class="form-grid"><div class="field"><label for="uname">New username</label><input id="uname" name="username" required minlength="3" maxlength="64" pattern="[A-Za-z0-9_.\-]{3,64}" value="{{user.username}}" autocomplete="off"></div><div class="field"><label for="adminpw2">Super Admin password</label><input id="adminpw2" type="password" name="current_password" required autocomplete="current-password"></div></div><button class="btn" type="submit" name="action" value="rename">Update username</button></form></section>
+
+<section class="pane"><h2>Account access</h2><p class="muted">{% if active %}Disabling prevents future logins and ends existing staff web/mobile sessions on their next request. It does not delete staff details.{% else %}Activating lets the user sign in again using their current password and assigned access.{% endif %}</p><form method="post" action="{{url_for('security_admin.manage_user',uid=uid)}}" autocomplete="off"><input type="hidden" name="csrf" value="{{csrf}}"><div class="form-grid"><div class="field"><label for="adminpw3">Super Admin password</label><input id="adminpw3" type="password" name="current_password" required autocomplete="current-password"></div></div><button class="btn {% if active %}danger{% endif %}" type="submit" name="action" value="{% if active %}disable{% else %}enable{% endif %}">{% if active %}Disable account{% else %}Activate account{% endif %}</button></form></section>
+{% endblock %}

@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>New Student Admission</title>{% include 'admission_style.html' %}</head>
+<body><main>
+{% from 'admission_fields.html' import field,select_field,docs,transport_fields,office,fee_details with context %}
+<div class="header"><div><h1>New Student Admission</h1><p class="hint">Complete the student registration and review the fee calculation.</p></div><div class="session">{{selected[:4]}}–{{selected[-2:]}}</div></div>
+<nav class="nav">{% for anchor,label in [('student','Student'),('previous','Previous School'),('parents','Parents'),('contact','Contact'),('transport','Transport'),('fees','Fees'),('documents','Documents'),('office','Office Use')] %}<a href="#{{anchor}}">{{label}}</a>{% endfor %}</nav>
+{% if error %}<p class="error" role="alert">{{error}} — please reselect any files before saving again.</p>{% endif %}
+<form method="post" action="{{url_for('master_bp.save_planned')}}" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}">
+{% for heading,fields in field_groups %}
+<section id="{{'student' if loop.index==1 else 'previous' if loop.index==2 else 'parents' if loop.index==3 else 'contact' if loop.last else 'mother'}}"><h2>{{heading}}</h2><div class="grid">
+{% if loop.first %}
+{{select_field('class','Class *',fee_data.keys()|list,data.get('class',''),false,true)}}
+{{select_field('sec','Section *',['A','B','C','D','E'],data.get('sec',''),false,true)}}
+<div class="field"><label for="photo">Student Photo</label><input type="file" name="photo" id="photo" accept="image/jpeg,image/png,image/webp"><img id="photoPreview" class="photo" hidden alt="Student photo preview"></div>
+{% endif %}
+{% for k,label in fields %}{{field(k,label,data,choices)}}{% endfor %}</div></section>{% endfor %}
+<div id="transport">{{transport_fields(data,choices,transports,buses,months)}}</div>
+<section id="fees"><h2>Fee Structure &amp; Concession</h2>{{fee_details(data,choices)}}<p class="notice" id="ews-note" hidden>EWS: all non-transport fee heads are zero. Transport remains payable.</p>
+<div class="table-wrap"><table><thead><tr><th>Fee Head</th><th>Amount (₹)</th><th>Charge Units</th><th>Annual (₹)</th></tr></thead><tbody id="fees-body"></tbody></table></div><div class="summary"><span>Net Annual Fee</span><span>₹ <span id="total">0.00</span></span></div></section>
+<div id="documents">{{docs(data,false,false,role=='admin')}}</div>
+<div id="office">{{office(data,choices,role,actor)}}</div>
+<div class="actions">{% if module_allowed('master_bp','add') %}<button type="submit">Save Admission</button>{% else %}<p>View only — saving is not permitted.</p>{% endif %}</div>
+</form></main>
+<script>
+const data={{fee_data|tojson}},routes={{rates|tojson}},transport={{transport_head|tojson}},months={{months|tojson}};
+const el=id=>document.getElementById(id);
+function calc(){
+ const ews=el('catg').value==='EWS', discount=el('discount'), deposit=el('security_deposit');
+ if(ews){discount.value='0';deposit.value='0';}
+ discount.readOnly=ews;deposit.readOnly=ews;el('ews-note').hidden=!ews;
+ const rows=(data[el('class').value]||[]).map(h=>({...h,amount:ews?0:h.amount}));
+ const stand=el('stand').value,start=Math.max(0,months.indexOf(el('transport_start_month').value));
+ if(transport)rows.push({...transport,amount:el('transport_required').value==='Yes'?(routes[stand]||0):0,percent:Object.fromEntries(months.map((m,i)=>[m,i<start?0:(transport.percent[m]||0)]))});
+ let total=0;const body=el('fees-body');body.replaceChildren();
+ for(const h of rows){const p=Object.values(h.percent),cents=Math.round(h.amount*100),annual=p.reduce((a,x)=>a+Math.round(cents*x/100),0)/100; total+=annual;const row=body.insertRow();for(const v of [h.name,h.amount.toFixed(2),p.reduce((a,x)=>a+x,0)/100,annual.toFixed(2)])row.insertCell().textContent=v}
+ el('total').textContent=Math.max(0,total-(Number(discount.value)||0)).toFixed(2);
+}
+function transportChanged(event){if(event&&event.target===el('stand'))el('transport_required').value=el('stand').value==='NIL'?'No':'Yes';if(el('transport_required').value==='No'){el('stand').value='NIL';el('bus_number').value='';}el('stand').required=el('transport_required').value==='Yes';calc()}
+for(const id of ['catg','class','discount','transport_start_month'])el(id).addEventListener('input',calc);
+for(const id of ['transport_required','stand'])el(id).addEventListener('change',transportChanged);
+el('photo').addEventListener('change',function(){if(this.files[0]){el('photoPreview').src=URL.createObjectURL(this.files[0]);el('photoPreview').hidden=false;}});
+transportChanged();
+</script></body></html>

@@ -1,9 +1,10 @@
 from datetime import datetime, timezone, timedelta
 import secrets
+import hashlib
 import re
 from werkzeug.security import check_password_hash, generate_password_hash
 from pymongo.errors import DuplicateKeyError
-from flask import Blueprint, request, session, abort, render_template, redirect, url_for, g, flash, jsonify, render_template_string
+from flask import Blueprint, request, session, abort, render_template, redirect, url_for, g, flash, jsonify, render_template_string, current_app
 from pymongo.errors import PyMongoError
 from db import school_db, users_collection
 bp = Blueprint('security_admin', __name__)
@@ -14,6 +15,24 @@ ADMIN={'home': ('Dashboard', 'view'), 'master_bp': ('Admission', 'view'), 'fee_e
 ADMIN.pop('teachers_staff_bp',None)
 ADMIN.update({k:CLERK[k] for k in ('master_bp','fee_entry_bp','receipt_bp','studledg_bp','dailyreport_bp')})
 ROLES={'admin':ADMIN,'clerk':CLERK,'teacher':TEACHER}
+def account_active(user):
+    return bool(user) and user.get('active', True) is not False and str(user.get('status', '')).lower() not in ('inactive','disabled')
+
+def account_version(user):
+    # Preserve old admin/mobile sessions until an account change rotates its revision.
+    material = user.get('password_hash', '')
+    revision = user.get('auth_revision', '')
+    if revision:
+        material += ':' + str(revision)
+    return hashlib.sha256(material.encode()).hexdigest()
+
+def record_login(user):
+    # Do not make a valid login fail just because a last-login timestamp cannot be written.
+    try:
+        users_collection.update_one({'_id':user['_id']}, {'$set':{'last_login_ist':datetime.now(IST).isoformat(timespec='seconds')}})
+    except PyMongoError:
+        current_app.logger.exception('Last login timestamp could not be saved')
+
 def super_identity():
     # One permanent owner for this database; never fall back after initialization.
     owners = school_db.security_identity
@@ -71,10 +90,10 @@ def install(app):
     def security_guard():
         g.audit_actor=session.get('user'); g.audit_school=school(); g.audit_role=session.get('role')
         role=g.audit_role; ep=request.endpoint or ''; b=request.blueprint; name=ep.rsplit('.',1)[-1]; post=request.method=='POST'
-        if role=='admin':
-            import hashlib
-            u=users_collection.find_one({'username':session.get('user'),'role':'admin'})
-            if not u or str(u['_id'])!=session.get('account_id') or hashlib.sha256(u.get('password_hash','').encode()).hexdigest()!=session.get('account_version') or u.get('active',True) is False or str(u.get('status','')).lower() in ('inactive','disabled'):
+        if role in ROLES:
+            u=users_collection.find_one({'username':session.get('user'),'role':role})
+            # Every staff request is bound to the same account identity and credential revision.
+            if not account_active(u) or str(u['_id'])!=session.get('account_id') or account_version(u)!=session.get('account_version') or (u.get('school_id') or 'SCHOOL001')!=school():
                 session.clear()
                 return redirect(url_for('login'))
         if role not in ROLES or super_admin(): return
@@ -121,13 +140,20 @@ def install(app):
 @bp.before_request
 def admin_only():
     if not super_admin(): abort(403)
-    if request.method=='POST' and not secrets.compare_digest(session.get('security_csrf','!'),request.form.get('csrf','')): abort(400)
+    if request.method=='POST':
+        expected=session.get('security_csrf','')
+        supplied=request.form.get('csrf','')
+        if not expected or not supplied or not supplied.isascii() or not secrets.compare_digest(expected,supplied): abort(400)
 @bp.route('/permissions',methods=['GET','POST'])
 def permissions():
     role=request.values.get('role','clerk')
     if role not in ROLES: abort(400)
+    # The permanent database owner may assign rights to an explicitly selected account school.
+    from user_management import school_filter
+    sid=request.values.get('account_school',school()).strip()[:100] or school()
     modules=ROLES[role]
-    names=sorted({u['username'] for u in users_collection.find({'school_id':school(),'role':role}) if u.get('username') and not is_super(role,u['username'])})
+    people=users_collection.find({'$and':[{'role':role},school_filter(sid)]},{'username':1,'role':1})
+    names=sorted({u['username'] for u in people if u.get('username') and not is_super(role,u['username'])})
     selected=request.values.get('username','')
     if selected and selected not in names: abort(404)
     if request.method=='POST':
@@ -135,23 +161,27 @@ def permissions():
         grants={m:[a for a in spec.split() if m+':'+a in request.form.getlist('grant')] for m,(_,spec) in modules.items()}
         grants={m:v if 'view' in v else [] for m,v in grants.items()}
         try:
-            result = school_db.user_permissions.update_one({'school_id':school(),'username':selected,'role':role},{'$set':{'grants':grants,'updated_by':session['user'],'updated_at':datetime.now(IST).isoformat()}},upsert=True)
+            result = school_db.user_permissions.update_one({'school_id':sid,'username':selected,'role':role},{'$set':{'grants':grants,'updated_by':session['user'],'updated_at':datetime.now(IST).isoformat()}},upsert=True)
             if not result.acknowledged: raise RuntimeError('Unacknowledged write')
             flash('Permissions saved successfully.', 'permission_success')
         except (PyMongoError, RuntimeError):
             flash('Unable to save permissions. Please retry.', 'permission_error')
-        return redirect(url_for('.permissions',role=role,username=selected))
+        return redirect(url_for('.permissions',role=role,username=selected,account_school=sid))
     session.setdefault('security_csrf',secrets.token_urlsafe(32))
-    grants={m:[a for a in spec.split() if allowed(role,school(),selected,m,a)] for m,(_,spec) in modules.items()} if selected else {}
-    return render_template('security_permissions.html',role=role,names=names,selected=selected,modules=modules,grants=grants,csrf=session['security_csrf'])
+    grants={m:[a for a in spec.split() if allowed(role,sid,selected,m,a)] for m,(_,spec) in modules.items()} if selected else {}
+    return render_template('security_permissions.html',role=role,names=names,selected=selected,modules=modules,grants=grants,csrf=session['security_csrf'],account_school=sid)
+
 @bp.get('/audit')
 def events():
-    q={'school_id':school()}
+    # Database owner can review target changes from across schools.
+    sid=request.args.get('school_id',school()).strip()[:100]
+    q={'school_id':sid} if sid else {}
     for field in ('username','endpoint'):
-        value=request.args.get(field,'').strip()
+        value=request.args.get(field,'').strip()[:128]
         if value: q[field]=value
     rows=list(school_db.audit_events.find(q).sort('_id',-1).limit(500))
-    return render_template('security_audit.html',rows=rows)
+    schools=sorted({str(x) for x in school_db.audit_events.distinct('school_id') if x}|{school()})
+    return render_template('security_audit.html',rows=rows,schools=schools,selected_school=sid)
 
 @bp.route('/my-account', methods=['GET','POST'])
 def my_account():
@@ -181,3 +211,8 @@ def my_account():
                 error='Account changed. Please sign in again.'
             except PyMongoError: error='Unable to update account. Please retry.'
     return render_template('my_account.html',username=u['username'],csrf=session['security_csrf'],error=error)
+
+
+# Register on the existing Super Admin-only blueprint.
+from user_management import register_user_management
+register_user_management(bp)

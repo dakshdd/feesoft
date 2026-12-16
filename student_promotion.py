@@ -8,6 +8,8 @@ from flask import Blueprint, session, request, abort, render_template_string, re
 from pymongo.errors import PyMongoError
 from db import master_collection
 from dynamic_structure import money, annual
+from admission_policy import category_amount
+from admission_details import PROFILE_FIELDS
 from fee_heads import MONTHS
 from fee_entry import ledger, cents
 
@@ -134,6 +136,7 @@ def index():
                             if k not in amounts:
                                 raise ValueError("Save all active fee heads for target class.")
                             rate=0 if k=="admission_fee" else money(amounts[k])
+                        rate=category_amount(r.get("catg"),k,rate)
                         fees[k]={"name":h["name"],"amount":rate,"month_percent":h["month_percent"],"annual":annual(rate,h["month_percent"])}
                     total=money(sum(x["annual"] for x in fees.values()))
                     row.update(total=total,fees=fees,stand=stand if transport and "transport_fee" in fees else "NIL")
@@ -157,7 +160,13 @@ def index():
                     raise ValueError("Source changed; reload promotion preview before continuing.")
                 pending=r["pending"] if carry else 0
                 now = datetime.now(timezone.utc)
-                profile = {k:v for k,v in r["profile"].items() if k in "student_name blood_group alternate_contact catg gender father_name mother_name address contact doa dob aadhaar_no religion bus_number father_occupation father_aadhaar father_education father_salary mother_occupation mother_aadhaar mother_education mother_salary sibling_name sibling_class photo password_hash".split()}
+                # Carry permanent registration information and scoped document references;
+                # session-specific concessions and office approval are not copied.
+                profile = {k:v for k,v in r["profile"].items() if k in set(PROFILE_FIELDS)|{"bus_number","photo","password_hash","admission_documents","transport_route_number","pickup_point","drop_point"}}
+                profile["transport_required"]="Yes" if r["stand"]!="NIL" else "No"
+                profile["transport_start_month"]="April"
+                if r["stand"]=="NIL":
+                    profile.update(bus_number="",transport_route_number="",pickup_point="",drop_point="")
                 col.update_one({**scope,"adm_code":r["adm"]},{"$setOnInsert":{**profile,**scope,"adm_code":r["adm"],"student_name":r["name"],"source_session":src,"source_class":cls,"promotion_outcome":outcome,"carry_pending":carry,"source_fee_version":r["profile"].get("fee_version",0),"source_pending_snapshot":r["pending"],"class":target,"sec":target_sec,"fee_heads":r["fees"],"transport_stand":r["stand"],"transport_charges":r["fees"].get("transport_fee",{}).get("amount",0),"total_fee":r["total"],"previous_pending_fee":pending,"paid_fee":0,"balance_fee":money(r["total"]+pending),"status":"Planned","admission_type":"Promoted","discount":0,"gross_fee":r["total"],"fee_payments":[],"fee_version":0,"created_at":now,"created_at_ist":now.astimezone(IST).isoformat(),"created_by":session["user"]}},upsert=True)
             return redirect(url_for(".index",source=src,destination=dst,**{"class":cls},section=sec,target=target,target_section=target_sec,carry=int(carry),transport=int(transport),outcome=outcome,saved=1))
     except (ValueError,KeyError,TypeError) as e:

@@ -13,31 +13,14 @@ def teacher_login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
 
-        teacher = teachers_collection.find_one({
-            "username": username,
-            "active": True
-        })
-
-        if not teacher:
+        import re
+        from security_admin import account_active, account_version, record_login
+        matches = list(users_collection.find({'username':{'$regex':'^'+re.escape(username)+'$','$options':'i'},'role':'teacher'}).limit(2))
+        user = matches[0] if len(matches)==1 else None
+        if not account_active(user) or not check_password_hash(user.get('password_hash',''), password):
             flash("Invalid Username or Password", "danger")
             return render_template("teacher_login.html")
-
-        password_hash = teacher.get("password_hash", "")
-
-        if not password_hash or not check_password_hash(password_hash, password):
-            flash("Invalid Username or Password", "danger")
-            return render_template("teacher_login.html")
-
-        user = users_collection.find_one({
-            "username": username,
-            "role": "teacher",
-            "active": True
-        })
-
-
-        if not user:
-            flash("Teacher user account not found.", "danger")
-            return render_template("teacher_login.html")
+        username=user['username']
 
         teacher_class = str(user.get("class_id", "")).strip()
         teacher_section = str(user.get("sec_id", "")).strip()
@@ -56,7 +39,9 @@ def teacher_login():
         session["teacher_logged_in"] = True
         session["teacher_username"] = username
         session["user"] = username
-        session["teacher_id"] = str(user.get("teacher_id", ""))
+        session["teacher_id"] = str(user.get("teacher_id") or user["_id"])
+        session["account_id"] = str(user["_id"])
+        session["account_version"] = account_version(user)
         session["teacher_name"] = user.get("teacher_name", username)
 
         session["teacher_class"] = teacher_class
@@ -69,6 +54,7 @@ def teacher_login():
         session.modified = True
 
 
+        record_login(user)
         flash("Login Successful!", "success")
         return redirect(url_for("teacher_login_bp.teacher_dashboard"))
 

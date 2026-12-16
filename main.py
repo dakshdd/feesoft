@@ -113,7 +113,8 @@ def login():
             except Exception:
                 valid = False
 
-        if valid and user.get("active", True) is not False and str(user.get("status", "")).lower() not in ("inactive", "disabled"):
+        from security_admin import account_active, account_version, record_login
+        if valid and account_active(user):
             session.clear()
             session.permanent = True
             role = user.get("role", "user")
@@ -122,6 +123,9 @@ def login():
                 session.update({
                     "user": user.get("username", username),
                     "role": "teacher",
+                    "account_id": str(user["_id"]),
+                    "account_version": account_version(user),
+                    "teacher_username": user.get("username", username),
                     "teacher_logged_in": True,
                     "teacher_id": str(user.get("_id")),
                     "teacher_name": user.get("teacher_name", user.get("username", username)),
@@ -129,14 +133,16 @@ def login():
                     "teacher_section": user.get("sec_id", ""),
                     "school_id": user.get("school_id", "SCHOOL001")
                 })
+                record_login(user)
                 return redirect(url_for("teacher_login_bp.teacher_dashboard"))
 
             if role in ["admin", "clerk"]:
                 session["user"] = user.get("username", username)
                 session["role"] = role
                 session["account_id"] = str(user["_id"])
-                session["account_version"] = hashlib.sha256(user.get("password_hash", "").encode()).hexdigest()
+                session["account_version"] = account_version(user)
                 session["school_id"] = user.get("school_id") or "SCHOOL001"
+                record_login(user)
                 return redirect(url_for("dashboard"))
 
         return render_template("login.html", error="Invalid username or password.")

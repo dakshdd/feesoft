@@ -94,20 +94,30 @@
 
                 <div class="collapse" id="accountsMenu">
                     <ul class="list-unstyled ms-3">
-                        {% if admin_menu_allowed('master_bp.index') %}<li><a class="nav-link text-white" href="{{ url_for('master_bp.index') }}"
-                                target="contentFrame">🧾 New Admission</a></li>{% endif %}
-                        {% if admin_menu_allowed('fee_entry_bp.fee_home') %}<li><a class="nav-link text-white" href="{{ url_for('fee_entry_bp.fee_home') }}"
-                                target="contentFrame">💵 Fee Entry</a></li>{% endif %}
-                        {% if admin_menu_allowed('receipt_bp.receipt_home') %}<li><a class="nav-link text-white" href="{{ url_for('receipt_bp.receipt_home') }}"
-                                target="contentFrame">🧾 Re-Print Receipts</a></li>{% endif %}
-                        {% if admin_menu_allowed('studledg_bp.ledger_home') %}<li><a class="nav-link text-white" href="{{ url_for('studledg_bp.ledger_home') }}"
-                                target="contentFrame">📘 Student Ledger</a></li>{% endif %}
-                        {% if admin_menu_allowed('dailyreport_bp.daily_report') %}<li><a class="nav-link text-white" href="{{ url_for('dailyreport_bp.daily_report') }}"
-                                target="contentFrame">📊 Daily Report</a></li>{% endif %}
-                        {% if admin_menu_allowed('defaulter_bp.defaulter_report') %}<li><a class="nav-link text-white" href="{{ url_for('defaulter_bp.defaulter_report') }}"
-                                target="contentFrame">📉 Defaulter Report</a></li>{% endif %}
-                        {% if admin_menu_allowed('fee_reminder_bp.index') %}<li><a class="nav-link text-white" href="{{ url_for('fee_reminder_bp.index') }}"
-                                target="contentFrame">📲 Fee Reminder</a></li>{% endif %}
+                        {% if admin_menu_allowed('master_bp.index') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('master_bp.index') }}" target="contentFrame">🧾 New Admission</a></li>
+                        {% endif %}
+                        {% if admin_menu_allowed('student_crud_bp.complete_details') %}<li><a
+                                class="nav-link text-white" href="{{ url_for('student_crud_bp.complete_details') }}"
+                                target="contentFrame">📋 Student Details</a></li>{% endif %}
+                        {% if admin_menu_allowed('fee_entry_bp.fee_home') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('fee_entry_bp.fee_home') }}" target="contentFrame">💵 Fee Entry</a>
+                        </li>{% endif %}
+                        {% if admin_menu_allowed('receipt_bp.receipt_home') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('receipt_bp.receipt_home') }}" target="contentFrame">🧾 Re-Print
+                                Receipts</a></li>{% endif %}
+                        {% if admin_menu_allowed('studledg_bp.ledger_home') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('studledg_bp.ledger_home') }}" target="contentFrame">📘 Student
+                                Ledger</a></li>{% endif %}
+                        {% if admin_menu_allowed('dailyreport_bp.daily_report') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('dailyreport_bp.daily_report') }}" target="contentFrame">📊 Daily
+                                Report</a></li>{% endif %}
+                        {% if admin_menu_allowed('defaulter_bp.defaulter_report') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('defaulter_bp.defaulter_report') }}" target="contentFrame">📉 Defaulter
+                                Report</a></li>{% endif %}
+                        {% if admin_menu_allowed('fee_reminder_bp.index') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('fee_reminder_bp.index') }}" target="contentFrame">📲 Fee Reminder</a>
+                        </li>{% endif %}
                         {% if admin_menu_allowed('teachers_staff_bp.teachers_staff') %}<li>
                             <a class="nav-link text-white" href="{{ url_for('teachers_staff_bp.teachers_staff') }}"
                                 target="contentFrame">
@@ -119,10 +129,245 @@
             </li>
 
             <!-- EXPENSE MANAGEMENT -->
-<li><a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#expenseMenu"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M3 5h18v14H3z M3 9h18 M15 14h3"/></svg>Expenses</a><div class="collapse" id="expenseMenu"><ul class="list-unstyled ms-3">{% if admin_menu_allowed('expense_bp.index') %}<li><a class="nav-link text-white" href="{{ url_for('expense_bp.index', mode='heads') }}" target="contentFrame"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M4 6h10 M4 12h10 M4 18h10 M19 9v6 M16 12h6"/></svg>Head Master</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.index') %}<li><a class="nav-link text-white" href="{{ url_for('expense_bp.index', mode='entry') }}" target="contentFrame"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M3 5h18v14H3z M3 9h18 M15 14h3"/></svg>Expense Entry</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('expense_bp.report', kind='modify') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M4 20h4L20 8l-4-4L4 16z M13 7l4 4"/></svg>Modify</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('expense_bp.report', kind='cancel') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M5 5l14 14 M19 5L5 19"/></svg>Cancel</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('expense_bp.report', kind='income') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M3 5h18v14H3z M12 8v8 M8 12h8"/></svg>Other Income</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('expense_bp.report', kind='daily') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M8 15h8"/></svg>Daily Report</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('expense_bp.report', kind='monthly') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M7 14h3 M14 14h3 M7 18h3"/></svg>Monthly Report</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('expense_bp.report', kind='headwise') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M4 20V4 M4 20h16 M8 17v-5 M13 17V8 M18 17V5"/></svg>Head Wise</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('expense_bp.report', kind='statement') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M3 17l6-6 4 4 8-9 M15 6h6v6"/></svg>Income &amp; Expense</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('expense_bp.report', kind='cashbook') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M3 4h8l1 2 1-2h8v16h-8l-1 1-1-1H3z M12 6v14"/></svg>Cash Book</a></li>{% endif %}</ul></div></li>
-            <li><a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#payrollMenu"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M3 5h18v14H3z M3 9h18 M15 14h3"/></svg>Payroll</a><div class="collapse" id="payrollMenu"><ul class="list-unstyled ms-3">{% if admin_menu_allowed('payroll_bp.master') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('payroll_bp.master') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M3 5h18v14H3z M3 9h18 M15 14h3"/></svg>Salary Master</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('payroll_bp.work',kind='generate') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6"/></svg>Salary Generate</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('payroll_bp.work',kind='advance') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6"/></svg>Advance Salary</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('payroll_bp.work',kind='payment') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6"/></svg>Salary Payment</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('payroll_bp.work',kind='slip') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6"/></svg>Salary Slip</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('payroll_bp.work',kind='monthly') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6"/></svg>Monthly Report</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('payroll_bp.work',kind='pending') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6"/></svg>Pending Salary</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('payroll_bp.work',kind='ledger') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:7px"><path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6"/></svg>Staff Ledger</a></li>{% endif %}</ul></div></li>
-<li><a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#libraryMenu"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Library</a><div class="collapse" id="libraryMenu"><ul class="list-unstyled ms-3">{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='dashboard') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Dashboard</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='settings') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Settings</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='category') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Category Master</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='book') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Book Master</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='purchase') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Book Purchase</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='issue') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Book Issue</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='return_book') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Book Return</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='renew') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Book Renew</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='lost') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Lost / Damaged</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='stock') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Stock Report</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='issued') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Issued Books</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='overdue') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Overdue Books</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='fine') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Fine Report</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('library_bp.view',page='ledger') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-right:7px"><path d="M3 4h8v16H3z M13 4h8v16h-8z"/></svg>Member Ledger</a></li>{% endif %}</ul></div></li>
-<!-- EXAMINATION -->
+            <li><a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#expenseMenu"><svg
+                        aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                        style="vertical-align:-3px;margin-right:7px">
+                        <path d="M3 5h18v14H3z M3 9h18 M15 14h3" />
+                    </svg>Expenses</a>
+                <div class="collapse" id="expenseMenu">
+                    <ul class="list-unstyled ms-3">{% if admin_menu_allowed('expense_bp.index') %}<li><a
+                                class="nav-link text-white" href="{{ url_for('expense_bp.index', mode='heads') }}"
+                                target="contentFrame"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 6h10 M4 12h10 M4 18h10 M19 9v6 M16 12h6" />
+                                </svg>Head Master</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.index') %}<li>
+                            <a class="nav-link text-white" href="{{ url_for('expense_bp.index', mode='entry') }}"
+                                target="contentFrame"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M3 5h18v14H3z M3 9h18 M15 14h3" />
+                                </svg>Expense Entry</a>
+                        </li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('expense_bp.report', kind='modify') }}"><svg aria-hidden="true"
+                                    width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 20h4L20 8l-4-4L4 16z M13 7l4 4" />
+                                </svg>Modify</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('expense_bp.report', kind='cancel') }}"><svg aria-hidden="true"
+                                    width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M5 5l14 14 M19 5L5 19" />
+                                </svg>Cancel</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('expense_bp.report', kind='income') }}"><svg aria-hidden="true"
+                                    width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M3 5h18v14H3z M12 8v8 M8 12h8" />
+                                </svg>Other Income</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('expense_bp.report', kind='daily') }}"><svg aria-hidden="true"
+                                    width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M8 15h8" />
+                                </svg>Daily Report</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('expense_bp.report', kind='monthly') }}"><svg aria-hidden="true"
+                                    width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M7 14h3 M14 14h3 M7 18h3" />
+                                </svg>Monthly Report</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('expense_bp.report', kind='headwise') }}"><svg aria-hidden="true"
+                                    width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 20V4 M4 20h16 M8 17v-5 M13 17V8 M18 17V5" />
+                                </svg>Head Wise</a></li>{% endif %}{% if admin_menu_allowed('expense_bp.report') %}<li>
+                            <a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('expense_bp.report', kind='statement') }}"><svg aria-hidden="true"
+                                    width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M3 17l6-6 4 4 8-9 M15 6h6v6" />
+                                </svg>Income &amp; Expense</a>
+                        </li>{% endif %}{% if
+                        admin_menu_allowed('expense_bp.report') %}<li><a class="nav-link text-white"
+                                target="contentFrame" href="{{ url_for('expense_bp.report', kind='cashbook') }}"><svg
+                                    aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M3 4h8l1 2 1-2h8v16h-8l-1 1-1-1H3z M12 6v14" />
+                                </svg>Cash Book</a></li>{% endif %}
+                    </ul>
+                </div>
+            </li>
+            <li><a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#payrollMenu"><svg
+                        aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="1.8" style="vertical-align:-3px;margin-right:7px">
+                        <path d="M3 5h18v14H3z M3 9h18 M15 14h3" />
+                    </svg>Payroll</a>
+                <div class="collapse" id="payrollMenu">
+                    <ul class="list-unstyled ms-3">{% if admin_menu_allowed('payroll_bp.master') %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('payroll_bp.master') }}"><svg aria-hidden="true" width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M3 5h18v14H3z M3 9h18 M15 14h3" />
+                                </svg>Salary Master</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('payroll_bp.work',kind='generate') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6" />
+                                </svg>Salary Generate</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('payroll_bp.work',kind='advance') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6" />
+                                </svg>Advance Salary</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('payroll_bp.work',kind='payment') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6" />
+                                </svg>Salary Payment</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('payroll_bp.work',kind='slip') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6" />
+                                </svg>Salary Slip</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}<li>
+                            <a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('payroll_bp.work',kind='monthly') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6" />
+                                </svg>Monthly Report</a>
+                        </li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('payroll_bp.work',kind='pending') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6" />
+                                </svg>Pending Salary</a></li>{% endif %}{% if admin_menu_allowed('payroll_bp.work') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('payroll_bp.work',kind='ledger') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M4 3h16v18H4z M7 8h10 M7 12h10 M7 16h6" />
+                                </svg>Staff Ledger</a></li>{% endif %}
+                    </ul>
+                </div>
+            </li>
+            <li><a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#libraryMenu"><svg
+                        width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                        style="margin-right:7px">
+                        <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                    </svg>Library</a>
+                <div class="collapse" id="libraryMenu">
+                    <ul class="list-unstyled ms-3">{% if admin_menu_allowed('library_bp.view') %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='dashboard') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Dashboard</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='settings') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Settings</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='category') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Category Master</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='book') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Book Master</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li>
+                            <a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='purchase') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Book Purchase</a>
+                        </li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='issue') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Book Issue</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='return_book') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Book Return</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li>
+                            <a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='renew') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Book Renew</a>
+                        </li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li><a class="nav-link text-white"
+                                target="contentFrame" href="{{ url_for('library_bp.view',page='lost') }}"><svg
+                                    width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.8" style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Lost / Damaged</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='stock') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Stock Report</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li>
+                            <a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='issued') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Issued Books</a>
+                        </li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li>
+                            <a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='overdue') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Overdue Books</a>
+                        </li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}
+                        <li><a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='fine') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Fine Report</a></li>{% endif %}{% if admin_menu_allowed('library_bp.view') %}<li>
+                            <a class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('library_bp.view',page='ledger') }}"><svg width="16" height="16"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    style="margin-right:7px">
+                                    <path d="M3 4h8v16H3z M13 4h8v16h-8z" />
+                                </svg>Member Ledger</a>
+                        </li>{% endif %}
+                    </ul>
+                </div>
+            </li>
+            <!-- EXAMINATION -->
             <li>
                 <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#examMenu">
                     📅 Examination
@@ -130,19 +375,29 @@
 
                 <div class="collapse" id="examMenu">
                     <ul class="list-unstyled ms-3">
-{% if admin_menu_allowed('exam_config.index') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('exam_config.index',mode='exams') }}">📅 Exam Master</a></li>{% endif %}
-{% if admin_menu_allowed('exam_config.index') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('exam_config.index',mode='subjects') }}">📚 Subject Master</a></li>{% endif %}
-{% if admin_menu_allowed('exam_config.index') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('exam_config.index',mode='maximum') }}">⚙️ Marks Configuration</a></li>{% endif %}
+                        {% if admin_menu_allowed('exam_config.index') %}<li><a class="nav-link text-white"
+                                target="contentFrame" href="{{ url_for('exam_config.index',mode='exams') }}">📅 Exam
+                                Master</a></li>{% endif %}
+                        {% if admin_menu_allowed('exam_config.index') %}<li><a class="nav-link text-white"
+                                target="contentFrame" href="{{ url_for('exam_config.index',mode='subjects') }}">📚
+                                Subject Master</a></li>{% endif %}
+                        {% if admin_menu_allowed('exam_config.index') %}<li><a class="nav-link text-white"
+                                target="contentFrame" href="{{ url_for('exam_config.index',mode='maximum') }}">⚙️ Marks
+                                Configuration</a></li>{% endif %}
 
-                        {% if admin_menu_allowed('report_card_bp.report_card_home') %}<li><a class="nav-link text-white" href="{{ url_for('report_card_bp.report_card_home') }}"
-                                target="contentFrame">📄 Report Card</a></li>{% endif %}
-                        {% if admin_menu_allowed('report_card_bp.examination_analysis') %}<li><a class="nav-link text-white"
+                        {% if admin_menu_allowed('report_card_bp.report_card_home') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('report_card_bp.report_card_home') }}" target="contentFrame">📄 Report
+                                Card</a></li>{% endif %}
+                        {% if admin_menu_allowed('report_card_bp.examination_analysis') %}<li><a
+                                class="nav-link text-white"
                                 href="{{ url_for('report_card_bp.examination_analysis', mode='consolidated') }}"
                                 target="contentFrame">📊 Class Result</a></li>{% endif %}
-                        {% if admin_menu_allowed('report_card_bp.examination_analysis') %}<li><a class="nav-link text-white"
+                        {% if admin_menu_allowed('report_card_bp.examination_analysis') %}<li><a
+                                class="nav-link text-white"
                                 href="{{ url_for('report_card_bp.examination_analysis', mode='merit') }}"
                                 target="contentFrame">🏆 Merit List</a></li>{% endif %}
-                        {% if admin_menu_allowed('report_card_bp.examination_analysis') %}<li><a class="nav-link text-white"
+                        {% if admin_menu_allowed('report_card_bp.examination_analysis') %}<li><a
+                                class="nav-link text-white"
                                 href="{{ url_for('report_card_bp.examination_analysis', mode='failed') }}"
                                 target="contentFrame">📋 Failed Students</a></li>{% endif %}
                     </ul>
@@ -158,10 +413,12 @@
                 <div class="collapse" id="utilsMenu">
                     <ul class="list-unstyled ms-3">
 
-                        {% if admin_menu_allowed('student_crud_bp.home') %}<li><a class="nav-link text-white" href="{{ url_for('student_crud_bp.home') }}"
-                                target="contentFrame">✏ Student Modify</a></li>{% endif %}
-                        {% if admin_menu_allowed('classrpt_bp.class_report') %}<li><a class="nav-link text-white" href="{{ url_for('classrpt_bp.class_report') }}"
-                                target="contentFrame">📋 Class Report</a></li>{% endif %}
+                        {% if admin_menu_allowed('student_crud_bp.home') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('student_crud_bp.home') }}" target="contentFrame">✏ Student Modify</a>
+                        </li>{% endif %}
+                        {% if admin_menu_allowed('classrpt_bp.class_report') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('classrpt_bp.class_report') }}" target="contentFrame">📋 Class
+                                Report</a></li>{% endif %}
                     </ul>
                 </div>
             </li>
@@ -174,12 +431,16 @@
 
                 <div class="collapse" id="academicMenu">
                     <ul class="list-unstyled ms-3">
-                        {% if admin_menu_allowed('attendance_bp.attendance_entry') %}<li><a class="nav-link text-white" href="{{ url_for('attendance_bp.attendance_entry') }}"
-                                target="contentFrame">📝 Student Attendance</a></li>{% endif %}
-                        {% if admin_menu_allowed('attendance_bp.admin_attendance') %}<li><a class="nav-link text-white" href="{{ url_for('attendance_bp.admin_attendance') }}"
-                                target="contentFrame">📊 Student List</a></li>{% endif %}
-                        {% if admin_menu_allowed('attendance_bp.admin_attendance_report') %}<li><a class="nav-link text-white" href="{{ url_for('attendance_bp.admin_attendance_report') }}"
-                                target="contentFrame">📈 Student Monthly</a></li>{% endif %}
+                        {% if admin_menu_allowed('attendance_bp.attendance_entry') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('attendance_bp.attendance_entry') }}" target="contentFrame">📝 Student
+                                Attendance</a></li>{% endif %}
+                        {% if admin_menu_allowed('attendance_bp.admin_attendance') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('attendance_bp.admin_attendance') }}" target="contentFrame">📊 Student
+                                List</a></li>{% endif %}
+                        {% if admin_menu_allowed('attendance_bp.admin_attendance_report') %}<li><a
+                                class="nav-link text-white"
+                                href="{{ url_for('attendance_bp.admin_attendance_report') }}" target="contentFrame">📈
+                                Student Monthly</a></li>{% endif %}
                         {% if admin_menu_allowed('attendance_bp.staff_attendance') %}<li><a class="nav-link text-white"
                                 href="{{ url_for('attendance_bp.staff_attendance', mode='entry') }}"
                                 target="contentFrame">👨‍🏫 Staff Attendance</a></li>{% endif %}
@@ -201,12 +462,15 @@
 
                 <div class="collapse" id="transportMenu">
                     <ul class="list-unstyled ms-3">
-                        {% if admin_menu_allowed('transport_bp.student_transport') %}<li><a class="nav-link text-white" href="{{ url_for('transport_bp.student_transport') }}"
-                                target="contentFrame">📋 Transport Manage</a></li>{% endif %}
-                        {% if admin_menu_allowed('transport_bp.transport_home') %}<li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_home') }}"
-                                target="contentFrame">🚌 Transport Master</a></li>{% endif %}
-                        {% if admin_menu_allowed('transport_bp.transport_report') %}<li><a class="nav-link text-white" href="{{ url_for('transport_bp.transport_report') }}"
-                                target="contentFrame">📊 Transport Report</a></li>{% endif %}
+                        {% if admin_menu_allowed('transport_bp.student_transport') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('transport_bp.student_transport') }}" target="contentFrame">📋
+                                Transport Manage</a></li>{% endif %}
+                        {% if admin_menu_allowed('transport_bp.transport_home') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('transport_bp.transport_home') }}" target="contentFrame">🚌 Transport
+                                Master</a></li>{% endif %}
+                        {% if admin_menu_allowed('transport_bp.transport_report') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('transport_bp.transport_report') }}" target="contentFrame">📊 Transport
+                                Report</a></li>{% endif %}
                     </ul>
                 </div>
             </li>
@@ -219,8 +483,9 @@
 
                 <div class="collapse" id="managementMenu">
                     <ul class="list-unstyled ms-3">
-                        {% if admin_menu_allowed('school_settings.index') %}<li><a class="nav-link text-white" href="{{ url_for('school_settings.index') }}"
-                                target="contentFrame"><span aria-hidden="true"
+                        {% if admin_menu_allowed('school_settings.index') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('school_settings.index') }}" target="contentFrame"><span
+                                    aria-hidden="true"
                                     style="display:inline-block;vertical-align:-2px;margin-right:4px"><svg width="16"
                                         height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                         stroke-width="2" stroke-linecap="round">
@@ -229,15 +494,19 @@
                                         <path
                                             d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" />
                                     </svg></span>School Settings</a></li>{% endif %}
-                        {% if admin_menu_allowed('academic_sessions.index') %}<li><a class="nav-link text-white" href="{{ url_for('academic_sessions.index') }}"
-                                target="contentFrame">📅 Academic Session</a></li>{% endif %}
-                        {% if admin_menu_allowed('fee_heads.index') %}<li><a class="nav-link text-white" href="{{ url_for('fee_heads.index') }}"
-                                target="contentFrame">📋 Fee Head Master</a></li>{% endif %}
-                        {% if admin_menu_allowed('dynamic_structure.index') %}<li><a class="nav-link text-white" href="{{ url_for('dynamic_structure.index') }}"
-                                target="contentFrame">💰 Fee Structure</a></li>{% endif %}
+                        {% if admin_menu_allowed('academic_sessions.index') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('academic_sessions.index') }}" target="contentFrame">📅 Academic
+                                Session</a></li>{% endif %}
+                        {% if admin_menu_allowed('fee_heads.index') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('fee_heads.index') }}" target="contentFrame">📋 Fee Head Master</a>
+                        </li>{% endif %}
+                        {% if admin_menu_allowed('dynamic_structure.index') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('dynamic_structure.index') }}" target="contentFrame">💰 Fee
+                                Structure</a></li>{% endif %}
 
-                        {% if admin_menu_allowed('student_promotion.index') %}<li><a class="nav-link text-white" href="{{ url_for('student_promotion.index') }}"
-                                target="contentFrame">🎓 Student Promotion</a></li>{% endif %}
+                        {% if admin_menu_allowed('student_promotion.index') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('student_promotion.index') }}" target="contentFrame">🎓 Student
+                                Promotion</a></li>{% endif %}
 
 
 
@@ -269,20 +538,24 @@
                     Communication</a>
                 <div class="collapse" id="communicationMenu">
                     <ul class="list-unstyled ms-3">
-                        {% if admin_menu_allowed('school_communication.manage') %}<li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#notice"
-                                target="contentFrame">📋 Notice Board</a></li>{% endif %}
-                        {% if admin_menu_allowed('school_communication.manage') %}<li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#circular"
-                                target="contentFrame">📄 Circular</a></li>{% endif %}
-                        {% if admin_menu_allowed('school_communication.manage') %}<li><a class="nav-link text-white" href="{{ url_for('school_communication.manage') }}#chat"
-                                target="contentFrame">💬 Chat Box</a></li>{% endif %}
+                        {% if admin_menu_allowed('school_communication.manage') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('school_communication.manage') }}#notice" target="contentFrame">📋
+                                Notice Board</a></li>{% endif %}
+                        {% if admin_menu_allowed('school_communication.manage') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('school_communication.manage') }}#circular" target="contentFrame">📄
+                                Circular</a></li>{% endif %}
+                        {% if admin_menu_allowed('school_communication.manage') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('school_communication.manage') }}#chat" target="contentFrame">💬 Chat
+                                Box</a></li>{% endif %}
                         {% if admin_menu_allowed('static') %}<li>
                             <a class="nav-link text-white" href="{{ url_for('static', filename='images/CGL.PDF') }}"
                                 target="contentFrame">
                                 📚 Syllabus
                             </a>
                         </li>{% endif %}
-                        {% if admin_menu_allowed('homework_bp.homework_home') %}<li><a class="nav-link text-white" href="{{ url_for('homework_bp.homework_home') }}"
-                                target="contentFrame">📝 Homework</a></li>{% endif %}
+                        {% if admin_menu_allowed('homework_bp.homework_home') %}<li><a class="nav-link text-white"
+                                href="{{ url_for('homework_bp.homework_home') }}" target="contentFrame">📝 Homework</a>
+                        </li>{% endif %}
                     </ul>
                 </div>
             </li>
@@ -302,11 +575,38 @@
             </li>{% endif %}
 
             <!-- SECURITY (ADMIN ONLY) -->
-            <li><a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#securityMenu"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4"/></svg>Security</a><div class="collapse" id="securityMenu"><ul class="list-unstyled ms-3">{% if admin_menu_allowed('direct_upi_bp.index') %}<li><a class="nav-link text-white" href="{{ url_for('direct_upi_bp.index') }}" target="contentFrame">📲 UPI Verify</a></li>{% endif %}{% if admin_menu_allowed('security_admin.permissions') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('security_admin.permissions') }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px"><path d="M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4"/></svg>User Permissions</a></li>{% endif %}{% if super_admin() %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('security_admin.my_account') }}">&#128100; My Account</a></li>{% endif %}{% if admin_menu_allowed('security_admin.events') %}<li><a class="nav-link text-white" target="contentFrame" href="{{ url_for('security_admin.events') }}">📋 Audit Log</a></li>{% endif %}</ul></div></li>
+            <li><a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#securityMenu"><svg
+                        aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                        style="vertical-align:-3px;margin-right:7px">
+                        <path d="M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4" />
+                    </svg>Security</a>
+                <div class="collapse" id="securityMenu">
+                    <ul class="list-unstyled ms-3">{% if admin_menu_allowed('direct_upi_bp.index') %}<li><a
+                                class="nav-link text-white" href="{{ url_for('direct_upi_bp.index') }}"
+                                target="contentFrame">📲 UPI Verify</a></li>{% endif %}{% if super_admin() %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('security_admin.user_management') }}">👥 User Management</a></li>{%
+                        endif %}{% if admin_menu_allowed('security_admin.permissions') %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('security_admin.permissions') }}"><svg aria-hidden="true" width="16"
+                                    height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round"
+                                    style="vertical-align:-3px;margin-right:7px">
+                                    <path d="M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4" />
+                                </svg>User Permissions</a></li>{% endif %}{% if super_admin() %}<li><a
+                                class="nav-link text-white" target="contentFrame"
+                                href="{{ url_for('security_admin.my_account') }}">&#128100; My Account</a></li>{% endif
+                        %}{% if admin_menu_allowed('security_admin.events') %}<li><a class="nav-link text-white"
+                                target="contentFrame" href="{{ url_for('security_admin.events') }}">📋 Audit Log</a>
+                        </li>{% endif %}</ul>
+                </div>
+            </li>
 
             <!-- ================= CLERK MENU ================= -->
             {% elif session.get('role') == 'clerk' %}
-{% if module_allowed('master_bp') or module_allowed('fee_entry_bp') or module_allowed('receipt_bp') or module_allowed('studledg_bp') or module_allowed('dailyreport_bp') or module_allowed('defaulter_bp') %}
+            {% if module_allowed('master_bp') or module_allowed('fee_entry_bp') or module_allowed('receipt_bp') or
+            module_allowed('studledg_bp') or module_allowed('dailyreport_bp') or module_allowed('defaulter_bp') %}
 
             <li>
                 <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#clerkAccountsMenu">
@@ -363,7 +663,7 @@
             </li>
 
             {% endif %}
-{% endif %}
+            {% endif %}
 
             <!-- LOGOUT -->
             <li>
@@ -391,7 +691,8 @@
             </span>
         </div>
 
-        <iframe name="contentFrame" src="{{ url_for('home') if session.get('role') == 'admin' and admin_menu_allowed('home') else 'about:blank' }}"
+        <iframe name="contentFrame"
+            src="{{ url_for('home') if session.get('role') == 'admin' and admin_menu_allowed('home') else 'about:blank' }}"
             style="width:100%;height:100vh;border:none">
         </iframe>
 

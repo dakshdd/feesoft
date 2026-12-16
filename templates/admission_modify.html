@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{'Student Registration Form' if printing else 'Modify Student Admission'}}</title>{% include 'admission_style.html' %}</head>
+<body><main>
+{% from 'admission_fields.html' import field,select_field,docs,transport_fields,office,fee_details with context %}
+<div class="header"><div><h1>{{school.school_name or school.name or 'School'}}</h1><p>{{'Student Registration Form' if printing else 'Modify Student Admission'}}</p></div><div class="session">{{year}}</div></div>
+{% if not printing %}
+<form method="get" action="{{url_for('.modify_admission')}}" class="search"><input name="adm_code" id="studentSearch" value="{{adm}}" placeholder="Admission Code or Student Name" autocomplete="off" required><button>Find Student</button><select id="searchResults" size="4" hidden aria-label="Matching students"></select><small id="searchStatus" role="status"></small></form>
+<script>
+(()=>{const input=document.getElementById('studentSearch'),list=document.getElementById('searchResults'),status=document.getElementById('searchStatus');let timer,seq=0;input.addEventListener('input',()=>{clearTimeout(timer);const id=++seq,q=input.value.trim();list.replaceChildren();list.hidden=true;status.textContent='';if(!q)return;timer=setTimeout(async()=>{try{const u=new URL({{url_for('.search_students')|tojson}},location.origin);u.searchParams.set('q',q);const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(id!==seq)return;for(const x of data)list.add(new Option(x.adm_code+' | '+x.student_name+' | '+x.class+' '+x.sec+' | '+x.status,x.adm_code));list.selectedIndex=-1;list.hidden=!data.length;status.textContent=data.length?'Select a student':'No student found';}catch(e){if(id===seq)status.textContent='Search failed. Retry.';}},250);});list.addEventListener('change',()=>{if(list.value){input.value=list.value;input.form.submit();}});})();
+</script>{% endif %}
+{% if error %}<p class="error">{{error}}</p>{% endif %}{% if updated %}<p class="notice">Student updated successfully.</p>{% endif %}
+{% if not s and not printing and applications %}<section><h2>Pending / Rejected Applications</h2><div class="table-wrap"><table><tr><th>Application No.</th><th>Student</th><th>Class</th><th>Status</th></tr>{% for item in applications %}<tr><td><a href="{{url_for('.modify_admission',adm_code=item.adm_code)}}">{{item.adm_code}}</a></td><td>{{item.student_name}}</td><td>{{item.class}} {{item.sec}}</td><td>{{item.status}}</td></tr>{% endfor %}</table></div></section>{% endif %}
+{% if s %}<p>Admission / Application No: <b>{{s.adm_code}}</b> &nbsp; | &nbsp; Status: <b>{{'Confirmed' if s.status=='Active' else s.status}}</b></p>
+<form method="post" enctype="multipart/form-data" action="{{url_for('.update_admission')}}">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="adm_code" value="{{s.adm_code}}"><input type="hidden" name="academic_session" value="{{year}}"><input type="hidden" name="record_version" value="{{s.get('fee_version',0)}}">
+{% for heading,fields in field_groups %}
+<section><h2>{{heading}}</h2><div class="grid">{% if loop.first %}
+{{select_field('class','Class',classes,s.class,printing,true)}}{{select_field('sec','Section',['A','B','C','D','E'],s.sec,printing,true)}}
+<div class="field"><label>Student Photo</label>{% if s.photo %}<img class="photo" src="{{url_for('master_bp.student_photo',adm_code=s.adm_code)}}" alt="Student photo">{% endif %}{% if not printing %}<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"><label class="check"><input type="checkbox" name="remove_photo" value="1" style="width:auto"> Remove photo</label>{% endif %}</div>{% endif %}
+{% for k,label in fields %}{{field(k,label,s,choices,printing)}}{% endfor %}</div></section>{% endfor %}
+{{transport_fields(s,choices,stands,buses,months,printing,true)}}
+<section><h2>Fee Structure &amp; Concession (₹)</h2>{{fee_details(s,choices,printing)}}
+<div class="table-wrap"><table><tr><th>Fee Head</th><th>Rate</th><th>Annual</th></tr>{% for k,h in s.get('fee_heads',{}).items() %}<tr><td>{{h.name}}</td><td>{{h.amount}}</td><td>{{h.annual}}</td></tr>{% endfor %}</table></div>
+<div class="grid"><div class="field"><label>Fee Total</label><div class="print-value">{{s.total_fee}}</div></div><div class="field"><label>Paid</label><div class="print-value">{{s.paid_fee or 0}}</div></div><div class="field"><label>Balance</label><div class="print-value">{{s.balance_fee}}</div></div></div>
+{% if not printing %}<p class="hint">Fee changes are recalculated on save, before any payment history or scheduled transport changes. Use Student Transport Management for later transport changes.</p>{% endif %}</section>
+{{docs(s,printing,true,true)}}{{office(s,choices,'admin',actor,printing,true)}}
+{% if not printing %}<div class="actions"><button type="submit">Update Admission</button><a class="btn" target="_blank" href="{{url_for('.print_admission',adm_code=s.adm_code)}}">Print Registration Form</a></div>
+{% else %}<div class="sign"><span>Parent Signature</span><span>Admission In-charge</span><span>Principal Signature</span></div><div class="actions"><button type="button" onclick="window.print()">Print</button></div>{% endif %}</form>{% endif %}
+</main></body></html>

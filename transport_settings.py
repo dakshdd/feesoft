@@ -5,6 +5,7 @@ from pymongo.errors import PyMongoError
 from db import school_collection
 from fee_heads import MONTHS
 from dynamic_structure import money, annual
+from admission_policy import add_bus, bus_master_list
 
 transport_settings_bp = Blueprint("transport_settings", __name__)
 
@@ -16,7 +17,7 @@ def index():
     token = session.setdefault("transport_settings_csrf", secrets.token_urlsafe(32))
     if request.method == "POST" and not secrets.compare_digest(token, request.form.get("csrf","")):
         abort(403)
-    sessions, rows, sources = [], [], []
+    sessions, rows, sources, buses = [], [], [], []
     selected, error = "", ""
     editable, enabled = False, False
     perc = dict.fromkeys(MONTHS,0)
@@ -24,6 +25,7 @@ def index():
         if school_collection is None:
             raise RuntimeError()
         db = school_collection.database
+        buses = bus_master_list(db,sid)
         sessions = list(db.academic_sessions.find({"school_id":sid,"start_year":{"$gte":2027}}).sort("start_year",1))
         selected = request.values.get("academic_session") or next((s["session_name"] for s in sessions if s["status"]=="Active"), sessions[0]["session_name"] if sessions else "")
         target = next((s for s in sessions if s["session_name"]==selected),None)
@@ -46,7 +48,9 @@ def index():
             if not editable:
                 abort(403)
             action = request.form.get("action")
-            if action=="schedule":
+            if action=="add_bus":
+                add_bus(db,sid,request.form.get("bus_number",""))
+            elif action=="schedule":
                 values = {m:int(request.form.get(m,"")) for m in MONTHS}
                 if any(not 0<=v<=100 for v in values.values()) or not sum(values.values()):
                     raise ValueError("Enter percentages 0 to 100 with at least one chargeable month.")
@@ -95,8 +99,8 @@ def index():
     except (ValueError, KeyError, TypeError) as e:
         error = str(e)
     except (PyMongoError, RuntimeError):
-        error = "Database operation failed. Check connection or duplicate stand name."
-    return render_template_string(TEMPLATE,sessions=sessions,selected=selected,rows=rows,sources=sources,editable=editable,enabled=enabled,perc=perc,months=MONTHS,units=sum(perc.values())/100 if enabled else 0,csrf=token,error=error,saved=request.args.get("saved")=="1")
+        error = "Database operation failed. Check connection or duplicate stand/bus number."
+    return render_template_string(TEMPLATE,sessions=sessions,selected=selected,rows=rows,sources=sources,buses=buses,editable=editable,enabled=enabled,perc=perc,months=MONTHS,units=sum(perc.values())/100 if enabled else 0,csrf=token,error=error,saved=request.args.get("saved")=="1")
 
 TEMPLATE = """
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
@@ -104,6 +108,20 @@ body{font:14px Arial;background:#f4f6fa;color:#24354a;padding:16px}main{max-widt
 </style></head><body><main><h1>Transport Fee Settings</h1><p>Session-wise planning from 2027-28 onward. Changes apply to master settings; existing student balances and receipts are unchanged. Use Student Transport Management to revise existing student assignments.</p>
 <form method="get"><label>Academic Session <select name="academic_session" onchange="this.form.submit()">{% for s in sessions %}<option value="{{s.session_name}}" {% if s.session_name==selected %}selected{% endif %}>{{s.session_name}} ({{s.status}})</option>{% endfor %}</select></label></form>
 {% if error %}<p class="error">{{error}}</p>{% elif saved %}<p class="ok">Transport settings saved successfully.</p>{% endif %}
+<section style="padding:12px 16px;margin:16px 0;background:#f0f5fc;border:1px solid #dbe5f1;border-radius:8px">
+<h2 style="font-size:18px;margin:4px 0 8px">Bus Number Master</h2>
+<p>Bus numbers are available for student admissions across this school's academic sessions.</p>
+{% if editable %}
+<form method="post">
+<input type="hidden" name="csrf" value="{{csrf}}">
+<input type="hidden" name="academic_session" value="{{selected}}">
+<input name="bus_number" placeholder="Bus number / vehicle number" maxlength="80" required>
+<button name="action" value="add_bus">Add Bus Number</button>
+</form>
+{% endif %}
+{% if buses %}<div class="scroll"><table><tr><th>Registered Bus Numbers ({{buses|length}})</th></tr>{% for bus in buses %}<tr><td>{{bus}}</td></tr>{% endfor %}</table></div>
+{% else %}<p>No bus numbers registered.</p>{% endif %}
+</section>
 <p>Transport fee head: {{'Active' if enabled else 'Inactive'}}. <a href="{{url_for('fee_heads.index',academic_session=selected)}}">Fee Head Master</a></p>
 <form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="academic_session" value="{{selected}}">
 <div class="months">{% for m in months %}<label>{{m}}<br><input type="number" name="{{m}}" min="0" max="100" step="1" value="{{perc[m]}}" required {% if not editable %}readonly{% endif %}> %</label>{% endfor %}</div>

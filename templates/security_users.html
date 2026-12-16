@@ -1,0 +1,55 @@
+{% extends "security_users_layout.html" %}
+{% block title %}User Management{% endblock %}
+{% block header %}
+<div class="hero"><div><h1>User Management</h1><p>View user IDs, manage access and reset passwords securely.</p></div><span class="badge owner">Super Admin only</span></div>
+{% endblock %}
+{% block content %}
+<nav class="tabs" aria-label="Account categories">
+<a class="tab {% if tab=='staff' %}selected{% endif %}" href="{{url_for('security_admin.user_management',tab='staff')}}">Staff & account users</a>
+<a class="tab {% if tab=='parents' %}selected{% endif %}" href="{{url_for('security_admin.user_management',tab='parents',school_id=selected_school)}}">Parent logins</a>
+</nav>
+<section class="pane">
+<form method="get" action="{{url_for('security_admin.user_management')}}">
+<input type="hidden" name="tab" value="{{tab}}">
+<div class="fields">
+<div class="field wide"><label for="q">Search</label><input id="q" name="q" maxlength="100" value="{{q}}" placeholder="{% if tab=='parents' %}Admission code or student name{% else %}Username or teacher name{% endif %}"></div>
+<div class="field"><label for="school_id">School</label><select id="school_id" name="school_id">{% if tab=='staff' %}<option value="">All schools</option>{% endif %}{% for sid in schools %}<option value="{{sid}}" {% if selected_school==sid %}selected{% endif %}>{{sid}}</option>{% endfor %}</select></div>
+{% if tab=='staff' %}
+<div class="field"><label for="role">Role</label><select id="role" name="role">{% for v,l in [('all','All roles'),('admin','Admin'),('teacher','Teacher'),('clerk','Clerk'),('parent','Parent (legacy)')] %}<option value="{{v}}" {% if role==v %}selected{% endif %}>{{l}}</option>{% endfor %}</select></div>
+<div class="field"><label for="status">Status</label><select id="status" name="status">{% for v,l in [('all','All statuses'),('active','Active'),('inactive','Inactive')] %}<option value="{{v}}" {% if status==v %}selected{% endif %}>{{l}}</option>{% endfor %}</select></div>
+{% endif %}
+<div class="actions"><button class="btn" type="submit">Search</button><a class="btn secondary" href="{{url_for('security_admin.user_management',tab=tab)}}">Clear</a></div>
+</div>
+</form>
+</section>
+<section class="pane">
+<div class="section-head"><div><h2>{% if tab=='parents' %}Parent login accounts{% else %}Registered accounts{% endif %}</h2><p class="caption">{{total}} matching account{% if total!=1 %}s{% endif %}{% if parent_session %} · Session {{parent_session}}{% endif %}</p></div>
+{% if tab=='staff' %}<a class="btn secondary" href="{{url_for('security_admin.permissions')}}">User Permissions</a>{% endif %}</div>
+{% if tab=='parents' %}
+<div class="alert note">Parent IDs are student admission codes. Reset the 6-digit password here; admission code and student enrollment status are not changed. Parent Portal last login is not available in this School ERP archive.</div>
+{% if parent_unavailable %}<div class="alert error">Select a school with exactly one active academic session configured from 2027 onward.</div>{% endif %}
+<div class="table-scroll"><table><thead><tr><th>Admission code / login</th><th>Student</th><th>Class</th><th>Section</th><th>Academic session</th><th>Action</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><strong>{{r.adm_code}}</strong></td><td>{{r.student_name}}</td><td>{{r['class']}}</td><td>{{r.sec}}</td><td>{{r.academic_session}}</td><td><a class="btn secondary" href="{{url_for('security_admin.manage_parent_user',uid=r.id,school_id=r.school_id)}}">Reset password</a></td></tr>{% else %}<tr><td colspan="6" class="empty">No parent accounts found.</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}
+<div class="table-scroll"><table><thead><tr><th>Username</th><th>Role</th><th>School</th><th>Name / class</th><th>Account status</th><th>Last login (IST)</th><th>Action</th></tr></thead><tbody>
+{% for r in rows %}
+<tr>
+<td><strong>{{r.username}}</strong></td>
+<td>{% if r.id==owner_id %}<span class="badge owner">Super Admin</span>{% else %}{{r.role_display}}{% endif %}</td>
+<td>{{r.school_id}}</td>
+<td>{% if r.role=='teacher' %}{{r.teacher_name|default('')}}<small>{% if r.class_id %} ({{r.class_id}} {{r.sec_id|default('')}}){% endif %}</small>{% elif r.role=='parent' %}{{r.adm_code|default('')}}{% else %}—{% endif %}</td>
+<td><span class="badge {% if r.active_display %}active{% else %}inactive{% endif %}">{% if r.active_display %}Active{% else %}Inactive{% endif %}</span></td>
+<td>{% if r.last_login_ist %}{{r.last_login_ist|string|replace('T',' ')|replace('+05:30','')}}{% else %}<small>Not recorded</small>{% endif %}</td>
+<td>{% if r.id==owner_id %}<a class="btn secondary" href="{{url_for('security_admin.my_account')}}">My Account</a>{% elif r.role=='parent' %}<a class="btn secondary" href="{{url_for('security_admin.user_management',tab='parents',school_id=r.school_id,q=r.adm_code|default(''))}}">Parent logins</a>{% else %}<a class="btn secondary" href="{{url_for('security_admin.manage_user',uid=r.id)}}">Manage</a>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="7" class="empty">No matching accounts.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="caption" style="margin-top:12px">Existing passwords are never displayed. Last login is recorded for successful staff web/mobile sign-ins after installing this update.</p>
+{% endif %}
+<div class="pagination"><span>Page {{page}} of {{pages}}</span><div class="actions">
+{% if page>1 %}<a class="btn secondary" href="{{url_for('security_admin.user_management',tab=tab,q=q,role=role,status=status,school_id=selected_school,page=page-1)}}">Previous</a>{% endif %}
+{% if page<pages %}<a class="btn secondary" href="{{url_for('security_admin.user_management',tab=tab,q=q,role=role,status=status,school_id=selected_school,page=page+1)}}">Next</a>{% endif %}
+</div></div>
+</section>
+{% endblock %}

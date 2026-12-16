@@ -26,8 +26,10 @@ def master():
             if v['basic'] <= 0 or v['deduction'] > sum(v[f] for f in FIELDS[:3]): raise ValueError('Invalid salary or deduction')
             policy = request.form.get('policy','')
             if policy not in ('fixed','attendance'): raise ValueError('Invalid policy')
+            remarks = request.form.get('remarks','').strip()
+            if len(remarks) > 1000: raise ValueError('Remarks cannot exceed 1000 characters.')
             ident = ':'.join((k['school_id'],k['academic_session'],sid))
-            col.update_one({'_id':ident,**k},{'$set':{**k,**v,'staff_id':sid,'staff_name':roster[sid].get('name',''),'policy':policy,'updated_by':session['user'],'updated_at_ist':datetime.now(IST).isoformat(timespec='seconds')}},upsert=True)
+            col.update_one({'_id':ident,**k},{'$set':{**k,**v,'staff_id':sid,'staff_name':roster[sid].get('name',''),'policy':policy,'remarks':remarks,'updated_by':session['user'],'updated_at_ist':datetime.now(IST).isoformat(timespec='seconds')}},upsert=True)
             return redirect(url_for('.master',staff_id=sid,saved=1))
         except (ValueError,ArithmeticError) as exc: error=str(exc)
     configs = {r['staff_id']:r for r in col.find(k)}
@@ -37,7 +39,9 @@ def master():
     if selected is None:
         try: basic = cents(str(roster.get(sid,{}).get('salary') or 0))
         except (ValueError,ArithmeticError): basic = 0
-        selected = dict(basic=basic,hra=0,allowance=0,deduction=0,policy='fixed')
+        selected = dict(basic=basic,hra=0,allowance=0,deduction=0,policy='fixed',remarks='')
+    if request.method == 'POST' and error:
+        selected = {**selected,'remarks':request.form.get('remarks','').strip()}
     return render_template('payroll_master.html',school=get_school(k['school_id']),year=k['academic_session'],roster=roster,configs=configs,sid=sid,selected=selected,fields=FIELDS,csrf=token,error=error,saved=request.args.get('saved'))
 
 from datetime import date

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Complete Details</title>
+{% include 'admission_style.html' %}
+<style>
+body{background:#f0f4f9}.header h1{font-size:25px}.searchbar{display:flex;gap:9px;margin:20px 0}.searchbar input{flex:1;padding:12px;border:1px solid #bfcfdf;border-radius:8px;min-width:120px;font-size:15px}.searchbar button{white-space:nowrap}.profile-hero{display:flex;gap:16px;align-items:center;background:#edf4fc;border:1px solid #dce9f6;border-radius:12px;padding:18px;margin:15px 0}.avatar{width:96px;height:110px;object-fit:cover;border:3px solid #fff;border-radius:10px;background:#d9e6f4;display:flex;align-items:center;justify-content:center;font-size:32px;color:#466482;flex-shrink:0}.hero-name{font-size:23px;font-weight:bold;color:#17365d;margin:0 0 5px;overflow-wrap:anywhere}.hero-sub{color:#4c637b;line-height:1.6}.status{font-size:12px;display:inline-block;padding:4px 9px;border-radius:5px;font-weight:bold;background:#e4eaf2;color:#425773}.status.active,.status.verified{background:#e3f5e9;color:#217346}.status.pending{background:#fff3d5;color:#8c610c}.status.rejected,.status.missing{background:#fde5e5;color:#ac2a31}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.stat{border:1px solid #dbe5f0;background:#f7faff;border-radius:9px;padding:13px;min-width:0}.stat span{display:block;color:#526b83;font-size:12px;margin-bottom:7px}.stat strong{font-size:19px;color:#17365d;overflow-wrap:anywhere}.stat.balance{background:#fff4e5;border-color:#f8dab0}.stat.balance strong{color:#a46012}.value{min-height:29px;padding:6px 0;font-weight:500;overflow-wrap:anywhere;white-space:pre-wrap}.value.empty{color:#8291a1}.notice.warn{background:#fff3d5;color:#8b5e0b}.grid .wide{grid-column:span 3}.actions .btn.secondary{background:#e9f0f8;color:#174c85;border:1px solid #cedded}.link{font-weight:600;color:#195a98}.muted{color:#718096}.table-wrap table{min-width:570px}.toplinks{display:flex;gap:8px;flex-wrap:wrap}.result-link{font-weight:700;text-decoration:none;color:#174c85}.divider-label{padding:8px 0;color:#52708f;font-size:13px;border-bottom:1px solid #edf1f5}.small{font-size:12px}.section-title{display:flex;justify-content:space-between;gap:8px;align-items:center}.section-title h2{flex:1}.empty-state{padding:20px;text-align:center;color:#52667a;border:1px dashed #c8d7e6;border-radius:9px}.section-nav{position:static}.nowrap{white-space:nowrap}@media(max-width:720px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero-name{font-size:20px}.grid .wide{grid-column:1/-1}.table-wrap table{min-width:490px}}@media print{.searchbar,.section-nav,.actions,.no-print{display:none!important}.summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.stat{padding:5px}.stat strong{font-size:11px}.profile-hero{padding:7px;margin:5px 0}.hero-name{font-size:14px}.avatar{width:60px;height:70px}.table-wrap{overflow:visible}.table-wrap table{min-width:0}.value{min-height:0;padding:2px 0;font-size:10px}.grid .wide{grid-column:span 3}section{break-inside:auto}}
+</style></head><body><main>
+<div class="header"><div><h1>Student Complete Details</h1><p class="hint">Search by student name or admission code.</p></div><div class="session">Session {{year}}</div></div>
+<form method="get" action="{{url_for('.complete_details')}}" class="searchbar no-print">
+<input type="search" name="q" value="{{q}}" placeholder="Enter student name or admission code" aria-label="Student name or admission code" maxlength="100" required autocomplete="off"><button type="submit">Search</button>
+{% if q %}<a class="btn secondary" href="{{url_for('.complete_details')}}">Clear</a>{% endif %}</form>
+{% if message %}<p class="error" role="status">{{message}}</p>{% endif %}
+{% if matches|length>1 %}
+<section class="no-print"><h2>Select a student ({{matches|length}}{{'+' if truncated else ''}} matches)</h2>{% if truncated %}<p class="hint">Showing the first 50 matches. Refine the search for more specific results.</p>{% endif %}
+<div class="table-wrap"><table><thead><tr><th>Admission Code</th><th>Student Name</th><th>Class / Section</th><th>Status</th><th></th></tr></thead><tbody>
+{% for item in matches %}<tr><td>{{item.adm_code}}</td><td>{{item.student_name}}</td><td>{{item.class}} {{item.sec}}</td><td><span class="status {{item.status|lower}}">{{'Confirmed' if item.status=='Active' else item.status}}</span></td><td><a class="result-link" href="{{url_for('.complete_details',adm_code=item.adm_code)}}">View Details</a></td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
+{% if details %}
+{% set s=details.student %}
+{% macro money(v) %}{% if v is not none %}₹ {{'%.2f'|format(v)}}{% else %}—{% endif %}{% endmacro %}
+{% macro value(key,label) %}
+{% set v=s.get(key) %}
+<div class="field {% if key in long_fields %}wide{% endif %}"><label>{{label|replace(' *','')}}</label><div class="value {% if v is none or v=='' %}empty{% endif %}">{% if v is none or v=='' %}—{% elif key in id_fields %}{{mask_id(v)}}{% elif key in amount_fields %}₹ {{v}}{% else %}{{v}}{% endif %}</div></div>
+{% endmacro %}
+<div class="profile-hero">
+{% if details.photo_saved %}<img class="avatar" alt="Student photograph" src="{{url_for('.complete_details_photo',adm_code=s.adm_code)}}">{% else %}<div class="avatar" aria-label="No photo">{{(s.student_name or '?')[0]|upper}}</div>{% endif %}
+<div><div class="hero-name">{{s.student_name}}</div><div class="hero-sub">Admission Code: <strong>{{s.adm_code}}</strong> &nbsp; | &nbsp; Class: <strong>{{s.class}} {{s.sec}}</strong></div><div class="hero-sub">Category: {{s.catg or '—'}}</div><span class="status {{s.status|lower}}">{{'Confirmed' if s.status=='Active' else s.status}}</span></div>
+</div>
+<div class="actions no-print"><button type="button" onclick="window.print()">Print Details</button><a class="btn secondary" href="{{url_for('.modify_admission',adm_code=s.adm_code)}}">Modify / Upload Documents</a>{% if s.status=='Active' and module_allowed('studledg_bp','view') %}<a class="btn secondary" href="{{url_for('studledg_bp.ledger_home',admission_no=s.adm_code)}}">Open Student Ledger</a>{% endif %}</div>
+<nav class="nav section-nav no-print"><a href="#profile">Profile</a><a href="#transport">Transport</a><a href="#fees">Fees &amp; Payments</a><a href="#documents">Saved Documents</a><a href="#office">Office Use</a></nav>
+<div class="summary-grid">
+{% for label,key in [('Annual Fee','total_fee'),('Previous Pending','previous_pending_fee'),('Fee Paid','paid_fee'),('Outstanding Balance','balance_fee')] %}
+<div class="stat {% if key=='balance_fee' %}balance{% endif %}"><span>{{label}}</span><strong>{{money(details.summary[key])}}</strong></div>{% endfor %}
+</div>
+{% if s.status!='Active' %}<p class="notice warn">This application is not an active student admission. Fee amounts are registration estimates.</p>{% endif %}
+<div id="profile">
+{% for heading,fields in field_groups %}
+<section><h2>{{heading}}</h2><div class="grid">{% for key,label in fields %}{{value(key,label)}}{% endfor %}</div></section>
+{% endfor %}
+</div>
+<section id="transport"><h2>Transport Details</h2><div class="grid">
+{% for key,label in [('transport_required','Transport Required'),('transport_stand','Transport Stand'),('bus_number','Bus Number'),('transport_route_number','Route Number'),('pickup_point','Pickup Point'),('drop_point','Drop Point'),('transport_start_month','Starting Month'),('transport_charges','Configured Monthly Charge (₹)')] %}{{value(key,label)}}{% endfor %}
+</div><p class="hint">Registration transport details. Any scheduled transport changes are reflected in the fee ledger.</p></section>
+<section id="fees"><h2>Fee Structure &amp; Payments</h2>
+{% if details.ledger_warning %}<p class="notice warn">{{details.ledger_warning}}</p>{% endif %}
+<div class="grid">
+{% for label,key in [('Gross Annual Fee','gross_fee'),('Annual Discount','discount'),('Net Annual Fee','total_fee')] %}<div class="field"><label>{{label}}</label><div class="value">{{money(details.summary[key])}}</div></div>{% endfor %}
+{% for key,label in [('concession_type','Concession Type'),('concession_reason','Concession Reason'),('concession_approved_by','Concession Approved By'),('security_deposit','Planned Refundable Deposit (not collected)')] %}{{value(key,label)}}{% endfor %}</div>
+{% if details.heads %}<div class="table-wrap"><table><thead><tr><th>Fee Head</th><th>Configured Rate</th><th>Annual Amount</th></tr></thead><tbody>{% for h in details.heads %}<tr><td>{{h.name}}</td><td>{{money(h.amount)}}</td><td>{{money(h.annual)}}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if details.month_rows %}<h3 class="divider-label">Month-wise Outstanding</h3><div class="grid">{% for row in details.month_rows %}<div class="field"><label>{{row.month}}</label><div class="value">{{money(row.balance)}}</div></div>{% endfor %}</div>{% endif %}
+<h3 class="divider-label">Payment History</h3>
+{% if details.payment_count>50 %}<p class="hint">Latest 50 of {{details.payment_count}} payments shown. Open Student Ledger for the full transaction history.</p>{% endif %}
+{% if details.payments %}<div class="table-wrap"><table><thead><tr><th>Receipt No.</th><th>Date</th><th>Months</th><th>Mode</th><th>Fee Paid</th><th>Late Fee</th><th>Status</th></tr></thead><tbody>
+{% for p in details.payments %}<tr><td>{{p.receipt_no or '—'}}</td><td>{{p.date or '—'}}</td><td>{{p.months or '—'}}</td><td>{{p.mode or '—'}}</td><td>{{money(p.paid)}}</td><td>{{money(p.fine)}}</td><td><span class="status {{'rejected' if p.cancelled else 'active'}}">{{'Cancelled' if p.cancelled else 'Posted'}}</span></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="hint">No payment records saved for this admission.</p>{% endif %}
+</section>
+<section id="documents"><h2>Saved Documents</h2><p class="hint">Files saved with the admission record. Download access is restricted to authorized school administrators.</p>
+<div class="table-wrap"><table><thead><tr><th>Document</th><th>Saved File</th><th>Verification</th><th class="no-print">Action</th></tr></thead><tbody>
+{% for d in details.docs %}<tr><td>{{d.label}}</td><td>{% if d.available %}<span class="status verified">Saved</span>{% elif d.missing %}<span class="status missing">File unavailable</span>{% else %}<span class="status">Not uploaded</span>{% endif %}{% if d.uploaded_at %}<small>{{d.uploaded_at}}</small>{% endif %}</td><td><span class="status {{'verified' if d.verified else 'pending'}}">{{'Verified' if d.verified else 'Not verified'}}</span>{% if d.verified_by %}<small>By {{d.verified_by}}</small>{% endif %}{% if d.verified_at %}<small>{{d.verified_at}}</small>{% endif %}</td><td class="no-print">{% if d.available %}{% if d.key=='student_photo' %}<a class="link" href="{{url_for('.complete_details_photo',adm_code=s.adm_code,download=1)}}">Download Photo</a>{% else %}<a class="link" href="{{url_for('.download_document',adm_code=s.adm_code,document_key=d.key)}}">Download</a>{% endif %}{% else %}—{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section id="office"><h2>Admission Office Details</h2><div class="grid">
+{% for key,label in [('admission_type','Admission Type'),('inquiry_number','Inquiry Number'),('admission_taken_by','Admission Taken By'),('admission_approved_by','Admission Approved By'),('created_by','Record Created By'),('created_at_ist','Created At'),('updated_at_ist','Last Updated'),('source_session','Previous Academic Session'),('source_class','Previous Class'),('promotion_outcome','Promotion Outcome'),('remarks','Remarks')] %}{{value(key,label)}}{% endfor %}</div></section>
+<p class="hint">Sensitive identity numbers are masked on this view and on print. Missing fields are shown as —.</p>
+{% elif not matches and not message %}
+<div class="empty-state">Enter a student name or admission code to view the student profile, account details and saved documents.</div>
+{% endif %}</main></body></html>
