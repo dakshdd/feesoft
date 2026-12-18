@@ -8,6 +8,7 @@ main{width:min(100%,430px);background:white;border:1px solid #dce4ef;border-radi
 .brand{font-weight:700;color:#2457a7;letter-spacing:.03em}h1{font-size:26px;line-height:1.2;margin:16px 0 12px}p{line-height:1.5;color:#526780}
 button,input{font:inherit;width:100%;border-radius:9px;padding:12px;margin:7px 0}input{border:1px solid #9aabc0}
 button{border:0;background:#2457a7;color:white;font-weight:600;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.danger{background:#a52c37}a{display:block;text-align:center;color:#2457a7;margin-top:18px}label{font-weight:600;font-size:14px}#message{font-size:14px;color:#9a2b32;white-space:pre-wrap;min-height:20px}.state{background:#edf6ff;padding:12px;border-radius:9px}
+video{width:100%;border-radius:12px;background:#152335}#cameraPanel{margin:16px 0;padding:12px;border:1px solid #c3d5eb;border-radius:12px}#cameraPanel[hidden]{display:none}.outline{background:#fff;color:#2457a7;border:1px solid #2457a7}
 </style></head>
 <body><main data-csrf="{{ csrf }}" data-enabled="{{ 'yes' if enabled else 'no' }}"
  data-settings="{{ 'yes' if settings else 'no' }}">
@@ -15,12 +16,23 @@ button{border:0;background:#2457a7;color:white;font-weight:600;cursor:pointer}bu
 <h1>{{ 'Biometric Login Settings' if settings else 'Super Admin Passkey Login' }}</h1>
 {% if not enabled %}<p class="state">Passkey is not configured on this server. Password login remains available.</p>
 {% elif settings %}<p class="state">Status: {{ 'Registered' if registered else 'Not registered' }}</p>
-<p>Register on your trusted device using Windows Hello, Face ID, fingerprint or device PIN. No facial images are stored by the ERP.</p>
+<p>Register on your trusted device using Windows Hello, Face ID, fingerprint or device PIN. Passkey verification does not store your face.</p>
 <label for="password">Current Super Admin password</label><input id="password" type="password" autocomplete="current-password" maxlength="512">
 {% if registered %}<button class="danger" id="revoke">Remove passkey &amp; sign out</button>
 {% else %}<button id="register">Register passkey</button>{% endif %}
+{% if registered and face_enabled %}
+<hr><h2 style="font-size:19px">Laptop camera verification</h2>
+<p class="state">Face status: {{ 'Registered' if face_registered else 'Not registered' }}</p>
+<p>Optional extra verification after your passkey. Three camera frames will be processed on the server. Only an encrypted face template is saved.</p>
+<label><input id="faceConsent" type="checkbox" style="width:auto"> I consent to one-to-one face verification and template storage.</label>
+<button id="face-enroll" class="outline">{{ 'Re-register webcam face' if face_registered else 'Register webcam face' }}</button>
+{% endif %}
+{% if face_stored %}<button id="face-remove" class="danger">Delete saved face template</button>{% endif %}
 {% else %}<p>Confirm your identity using the passkey saved on your device.</p>
-<button id="login">Sign in with passkey</button>{% endif %}
+<button id="login">Sign in with passkey</button>
+{% if face_enabled %}<button id="face-login" class="outline">Sign in with passkey + laptop camera</button>
+<p>Camera verification is additional; PIN or other device confirmation may still be requested.</p>{% endif %}{% endif %}
+<div id="cameraPanel" hidden><video id="camera" autoplay playsinline muted></video><p id="cameraInstruction" role="status"></p><button id="capture" type="button">Capture frame</button><button id="cancelCapture" type="button" class="outline">Cancel camera</button></div>
 <div id="message" role="status" aria-live="polite"></div>
 <a href="{{ url_for('dashboard') if settings else url_for('login') }}">{{ 'Back to dashboard' if settings else 'Use username and password' }}</a>
 </main><script src="{{ url_for('static', filename='js/super_passkey.js') }}" defer></script></body></html>

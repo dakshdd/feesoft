@@ -12,6 +12,7 @@ from flask import (Blueprint, current_app, request, session, render_template,
 from werkzeug.security import check_password_hash
 from pymongo import ReturnDocument
 from db import school_db, users_collection
+import webcam_face
 from security_admin import (super_identity, super_admin, account_active,
                             account_version, record_login)
 
@@ -65,6 +66,14 @@ def credential(user):
     return item
 
 
+def face_record(user):
+    item = (user or {}).get("super_webcam_face")
+    pk = credential(user)
+    if not pk or not isinstance(item, dict) or item.get("version") != account_version(user) or item.get("passkey_id") != pk["id"]:
+        return None
+    return item
+
+
 def fail(message, status=400):
     return jsonify(ok=False, message=message), status
 
@@ -95,6 +104,7 @@ def login_page():
     if session.get("user"):
         return redirect(url_for("dashboard"))
     return render_template("super_passkey.html", settings=False, enabled=bool(configuration()),
+                           face_enabled=webcam_face.enabled(),
                            csrf=session.setdefault("passkey_csrf", secrets.token_urlsafe(32)))
 
 
@@ -104,16 +114,18 @@ def settings_page():
         abort(403)
     return render_template("super_passkey.html", settings=True, enabled=bool(configuration()),
                            registered=bool(credential(owner())),
+                           face_enabled=webcam_face.enabled(), face_registered=bool(face_record(owner())),
+                           face_stored=bool((owner() or {}).get("super_webcam_face")),
                            csrf=session.setdefault("passkey_csrf", secrets.token_urlsafe(32)))
 
 
-def post_check(settings=False):
+def post_check(settings=False, max_bytes=65536):
     cfg = configuration()
     if not cfg:
         return None, fail("Passkey login is not configured. Use password login.", 503)
     if request.headers.get("Origin") != cfg[0] or not request.is_json:
         return None, fail("Invalid request origin.", 403)
-    if not request.content_length or request.content_length > 65536:
+    if not request.content_length or request.content_length > max_bytes:
         return None, fail("Invalid request size.", 400)
     token = request.headers.get("X-Passkey-CSRF", "")
     expected = session.get("passkey_csrf", "")
@@ -228,7 +240,8 @@ def register_finish():
 
 
 @bp.post("/login/start")
-def login_start():
+@bp.post("/face-login/start", defaults={"face": True})
+def login_start(face=False):
     cfg, err = post_check()
     if err: return err
     _, rp_id, wa, s = cfg
@@ -236,20 +249,23 @@ def login_start():
     item = credential(user)
     if not item:
         return fail("No active Super Admin passkey. Use password login.", 403)
+    if face and (not webcam_face.enabled() or not face_record(user)):
+        return fail("Face verification is not available. Use ordinary passkey login.", 403)
     options = wa.generate_authentication_options(
         rp_id=rp_id, timeout=120000,
         allow_credentials=[s.PublicKeyCredentialDescriptor(id=_decode(item["id"]))],
         user_verification=s.UserVerificationRequirement.REQUIRED)
-    return issue("login", user, options, wa)
+    return issue("face-login" if face else "login", user, options, wa)
 
 
 @bp.post("/login/finish")
-def login_finish():
+@bp.post("/face-login/finish", defaults={"face": True})
+def login_finish(face=False):
     cfg, err = post_check()
     if err: return err
     origin, rp_id, wa, _ = cfg
     user = owner()
-    ch = consume("login", user)
+    ch = consume("face-login" if face else "login", user)
     item = credential(user)
     if not ch or not item:
         return fail("Login expired. Start again.", 403)
@@ -276,6 +292,15 @@ def login_finish():
         return_document=ReturnDocument.AFTER)
     if not account_active(updated) or not credential(updated):
         return fail("Account or passkey changed. Sign in again.", 403)
+    if face:
+        if not webcam_face.enabled() or not face_record(updated):
+            return fail("Face registration changed. Sign in again.", 403)
+        audit(updated, "face_passkey_verified", 200)
+        return face_issue("face-verify", updated)
+    return finish_session(updated)
+
+
+def finish_session(updated):
     session.clear()
     session.permanent = True
     session.update(user=updated["username"], role="admin", account_id=str(updated["_id"]),
@@ -296,7 +321,7 @@ def revoke():
         audit(user, "revoke_password", 403)
         return fail("Password incorrect or too many attempts. Wait a few seconds.", 403)
     updated = users_collection.find_one_and_update(
-        matching_owner(user), {"$unset": {"super_passkey": ""},
+        matching_owner(user), {"$unset": {"super_passkey": "", "super_webcam_face": ""},
                                "$set": {"auth_revision": secrets.token_urlsafe(32)}},
         return_document=ReturnDocument.AFTER)
     if not updated:
@@ -304,3 +329,105 @@ def revoke():
     audit(updated, "revoked", 200)
     session.clear()
     return jsonify(ok=True, redirect=url_for("login"))
+
+
+def face_issue(flow, user):
+    col = challenge_collection()
+    old = session.pop("passkey_" + flow, None)
+    if old:
+        col.delete_one({"_id": old})
+    key = secrets.token_urlsafe(32)
+    directions = webcam_face.task()
+    pk = credential(user)
+    record = face_record(user) if flow == "face-verify" else user.get("super_webcam_face")
+    col.insert_one({"_id":key,"flow":flow,"uid":user["_id"],"version":account_version(user),
+                    "csrf":session["passkey_csrf"],"directions":directions,
+                    "passkey_id":pk["id"],"face_id":record.get("id") if isinstance(record,dict) else None,
+                    "expires_at":datetime.now(timezone.utc)+timedelta(minutes=3)})
+    session["passkey_" + flow] = key
+    return jsonify(ok=True, directions=directions)
+
+
+@bp.post("/face-enroll/start")
+def face_enroll_start():
+    cfg, err = post_check(True)
+    if err: return err
+    user = owner()
+    if not webcam_face.enabled() or not credential(user):
+        return fail("Configure webcam verification and register a passkey first.", 403)
+    data = request.get_json(silent=True)
+    if not isinstance(data,dict) or data.get("consent") is not True:
+        return fail("Confirm consent before recording your face.")
+    if not password_check(user,data.get("password")):
+        return fail("Password incorrect or too many attempts.",403)
+    return face_issue("face-enroll",user)
+
+
+@bp.post("/face-enroll/finish")
+def face_enroll_finish():
+    cfg, err = post_check(True, max_bytes=750000)
+    if err: return err
+    user=owner()
+    ch=consume("face-enroll",user)
+    pk=credential(user)
+    if not ch or not pk or pk["id"]!=ch["passkey_id"] or not webcam_face.enabled():
+        return fail("Enrollment expired. Start again.",403)
+    try:
+        data=request.get_json()
+        token=webcam_face.enroll(data.get("frames"),ch["directions"])
+    except webcam_face.FaceError as exc:
+        return fail(str(exc),400)
+    except Exception:
+        current_app.logger.warning("Webcam enrollment processing failed")
+        return fail("Camera processing failed. Check models or try again.",400)
+    q=matching_owner(user)
+    q["super_passkey.id"]=pk["id"]
+    q["super_webcam_face.id"]=ch["face_id"]
+    item={"id":secrets.token_urlsafe(24),"version":account_version(user),"passkey_id":pk["id"],
+          "encrypted_template":token,"created_at":datetime.now(timezone.utc),"model":"sface-int8-v1"}
+    if not users_collection.update_one(q,{"$set":{"super_webcam_face":item}}).matched_count:
+        return fail("Account changed. Register again.",409)
+    audit(user,"face_enrolled",200)
+    return jsonify(ok=True)
+
+
+@bp.post("/face-verify/finish")
+def face_verify_finish():
+    cfg, err=post_check(max_bytes=750000)
+    if err: return err
+    user=owner()
+    ch=consume("face-verify",user)
+    item=face_record(user)
+    if not ch or not item or item["id"]!=ch["face_id"] or item["passkey_id"]!=ch["passkey_id"] or not webcam_face.enabled():
+        return fail("Face verification expired. Sign in again.",403)
+    try:
+        data=request.get_json()
+        if not webcam_face.verify(data.get("frames"),ch["directions"],item["encrypted_template"]):
+            audit(user,"face_mismatch",403)
+            return fail("Face did not match. Try again or use ordinary passkey login.",403)
+    except webcam_face.FaceError as exc:
+        return fail(str(exc),400)
+    except Exception:
+        current_app.logger.warning("Webcam verification processing failed")
+        return fail("Face processing failed. Use ordinary passkey login.",403)
+    q=matching_owner(user)
+    q.update({"super_webcam_face.id":item["id"],"super_passkey.id":item["passkey_id"]})
+    updated=users_collection.find_one(q)
+    if not account_active(updated) or not face_record(updated):
+        return fail("Account changed. Sign in again.",403)
+    audit(updated,"face_verified",200)
+    return finish_session(updated)
+
+
+@bp.post("/face-remove")
+def face_remove():
+    cfg,err=post_check(True)
+    if err: return err
+    user=owner()
+    data=request.get_json(silent=True)
+    if not user or not isinstance(data,dict) or not password_check(user,data.get("password")):
+        return fail("Password incorrect or too many attempts.",403)
+    if not users_collection.update_one(matching_owner(user),{"$unset":{"super_webcam_face":""}}).matched_count:
+        return fail("Account changed.",409)
+    audit(user,"face_removed",200)
+    return jsonify(ok=True)
