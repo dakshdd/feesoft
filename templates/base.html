@@ -66,6 +66,8 @@
             text-align: center;
         }
     </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/daksh_menu_layout.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/daksh_menu_autohide.css') }}">
 </head>
 
 <body style="background-color:#0000ff60;">
@@ -73,6 +75,18 @@
     <div class="sidebar bg-dark text-white p-3" style="width:250px;position:fixed;height:100vh;overflow-y:auto">
 
         <h2 class="text-center mb-4 fs-5">📊 MAIN MENU</h2>
+        <!-- DAKSH MENU LAYOUT SWITCH -->
+        <div class="daksh-layout-controls" id="daksh-layout-controls" data-account="{{ session.get('role','') }}:{{ session.get('user','') }}" role="group" aria-label="Menu layout" hidden>
+            <button type="button" data-layout="side" aria-pressed="true" title="Side menu"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>Side Menu</button>
+            <button type="button" data-layout="top" aria-pressed="false" title="Top menu"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Top Menu</button>
+        </div>
+        <!-- DAKSH MENU AUTO HIDE -->
+        <div class="daksh-pin-controls" id="daksh-pin-controls" role="group" aria-label="Menu visibility" hidden>
+            <button type="button" data-menu-pin="pin" aria-pressed="true" title="Keep menu visible"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 3l5 5-4 2-3 5v3l-4-4-6 6 6-6-4-4h3l5-3z"/></svg>Pin</button>
+            <button type="button" data-menu-pin="auto" aria-pressed="false" title="Auto hide when pointer leaves"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><path d="M3 3l18 18"/></svg>Auto Hide</button>
+            <button type="button" data-menu-pin="hide" title="Hide menu now" disabled>Hide</button>
+        </div>
+
 
         <ul class="list-unstyled">
 
@@ -100,6 +114,7 @@
                         {% if admin_menu_allowed('student_crud_bp.complete_details') %}<li><a
                                 class="nav-link text-white" href="{{ url_for('student_crud_bp.complete_details') }}"
                                 target="contentFrame">📋 Student Details</a></li>{% endif %}
+                        {% if super_admin() %}<li><a class="nav-link text-white" href="{{ url_for('student360_bp.index') }}" target="contentFrame">👤 Student 360°</a></li>{% endif %}
                         {% if admin_menu_allowed('fee_entry_bp.fee_home') %}<li><a class="nav-link text-white"
                                 href="{{ url_for('fee_entry_bp.fee_home') }}" target="contentFrame">💵 Fee Entry</a>
                         </li>{% endif %}
@@ -444,6 +459,7 @@
                         {% if admin_menu_allowed('attendance_bp.staff_attendance') %}<li><a class="nav-link text-white"
                                 href="{{ url_for('attendance_bp.staff_attendance', mode='entry') }}"
                                 target="contentFrame">👨‍🏫 Staff Attendance</a></li>{% endif %}
+                        {% if super_admin() %}<li><a class="nav-link text-white" href="{{ url_for('auto_substitute_bp.index') }}" target="contentFrame">👨‍🏫 Automatic Teacher Substitute</a></li>{% endif %}
                         {% if admin_menu_allowed('attendance_bp.staff_attendance') %}<li><a class="nav-link text-white"
                                 href="{{ url_for('attendance_bp.staff_attendance', mode='daily') }}"
                                 target="contentFrame">📋 Staff Daily Report</a></li>{% endif %}
@@ -454,6 +470,27 @@
                 </div>
             </li>
 
+            <!-- DAKSH TIMETABLE MAIN MENU --> <!-- DAKSH TIMETABLE SVG ICONS -->
+            {% if admin_menu_allowed('timetable_bp.view') %}
+            <li>
+                <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#timetableMenu" aria-controls="timetableMenu" aria-expanded="false">🗓️ Time Table</a>
+                <div class="collapse" id="timetableMenu">
+                    <ul class="list-unstyled ms-3">
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='dashboard') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Timetable Dashboard</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='period') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Period Master</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='subject') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><path d="M12 5v15M12 5C9 3 5 3 3 5v14c3-2 6-2 9 0 3-2 6-2 9 0V5c-2-2-6-2-9 0z"/></svg><span>Subject Master</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='mapping') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><circle cx="8" cy="7" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2M16 5h6M19 2v6M17 12h5M17 16h5"/></svg><span>Teacher Mapping</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='create') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M12 12v6M9 15h6"/></svg><span>Create Timetable</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='modify') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><path d="M4 20h4L20 8l-4-4L4 16zM13 7l4 4M4 16l4 4"/></svg><span>Modify Timetable</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='class') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M3 15h18M10 10v11M7 2v4M17 2v4"/></svg><span>Class Timetable</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='teacher') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4h5v9h-5M18 7h1M18 10h1"/></svg><span>Teacher Timetable</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='free') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>Free Periods</span></a></li>
+                        <li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('timetable_bp.view', page='substitute') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><path d="M4 8h15l-4-4M20 16H5l4 4M19 8l-4 4M5 16l4-4"/></svg><span>Manual Substitute</span></a></li>
+                        {% if super_admin() %}<li><a class="nav-link text-white" style="display:flex;align-items:flex-start;gap:7px" href="{{ url_for('auto_substitute_bp.index') }}" target="contentFrame"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 16px;margin-top:3px"><path d="M20 9a8 8 0 0 0-14-4L3 8M3 3v5h5M4 15a8 8 0 0 0 14 4l3-3M21 21v-5h-5M13 7l-3 5h4l-3 5"/></svg><span>Automatic Teacher Substitute</span></a></li>{% endif %}
+                    </ul>
+                </div>
+            </li>
+            {% endif %}
             <!-- TRANSPORT -->
             <li>
                 <a class="btn btn-primary w-100 mb-2 text-white" data-bs-toggle="collapse" href="#transportMenu">
@@ -586,7 +623,9 @@
                                 class="nav-link text-white" href="{{ url_for('direct_upi_bp.index') }}"
                                 target="contentFrame">📲 UPI Verify</a></li>{% endif %}{% if super_admin() %}<li><a
                                 class="nav-link text-white" target="contentFrame"
-                                href="{{ url_for('security_admin.user_management') }}">👥 User Management</a></li><li><a class="nav-link text-white" target="_top" href="{{ url_for('super_passkey.settings_page') }}">🔐 Biometric Login Settings</a></li>{%
+                                href="{{ url_for('security_admin.user_management') }}">👥 User Management</a></li>
+                        <li><a class="nav-link text-white" target="_top"
+                                href="{{ url_for('super_passkey.settings_page') }}">🔐 Biometric Login </a></li>{%
                         endif %}{% if admin_menu_allowed('security_admin.permissions') %}<li><a
                                 class="nav-link text-white" target="contentFrame"
                                 href="{{ url_for('security_admin.permissions') }}"><svg aria-hidden="true" width="16"
@@ -599,7 +638,8 @@
                                 href="{{ url_for('security_admin.my_account') }}">&#128100; My Account</a></li>{% endif
                         %}{% if admin_menu_allowed('security_admin.events') %}<li><a class="nav-link text-white"
                                 target="contentFrame" href="{{ url_for('security_admin.events') }}">📋 Audit Log</a>
-                        </li>{% endif %}</ul>
+                        </li>{% endif %}
+                    </ul>
                 </div>
             </li>
 
@@ -702,86 +742,13 @@
 
 
     {% if super_admin() %}
-    <style>
-        #feeAiToggle {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            z-index: 1050;
-            border-radius: 30px;
-            box-shadow: 0 4px 16px #0003
-        }
-
-        #feeAiPanel {
-            position: fixed;
-            bottom: 75px;
-            right: 20px;
-            width: min(390px, calc(100vw - 40px));
-            z-index: 1051;
-            background: white;
-            border-radius: 14px;
-            box-shadow: 0 8px 35px #0004;
-            overflow: hidden
-        }
-
-        #feeAiLog {
-            height: 260px;
-            max-height: 35vh;
-            overflow: auto;
-            padding: 12px;
-            background: #f3f6fb;
-            white-space: pre-wrap;
-            overflow-wrap: anywhere
-        }
-
-        #feeAiLog div {
-            padding: 9px;
-            margin-bottom: 8px;
-            border-radius: 8px;
-            background: white
-        }
-    </style>
-    <button id="feeAiToggle" class="btn btn-primary" type="button" aria-expanded="false">🤖 FeeSoft AI</button>
-    <section id="feeAiPanel" hidden aria-label="FeeSoft assistant">
-        <div class="bg-primary text-white p-3 d-flex justify-content-between"><strong>FeeSoft AI
-                Assistant</strong><button id="feeAiClose" type="button" class="btn-close btn-close-white"
-                aria-label="Close"></button></div>
-        <div class="p-2 small text-secondary">Phase 3 · Monthly collection / Gemini drafting</div>
-        <div id="feeAiLog" aria-live="polite">
-            <div>Welcome! Choose School Data or AI Draft. Never enter student names, Aadhaar, phone numbers or other
-                personal details in AI Draft.</div>
-        </div>
-        <div class="p-2"><select id="feeAiMode" class="form-select form-select-sm" aria-label="Assistant mode">
-                <option value="data">School Data (local)</option>
-                <option value="draft">AI Draft (external Gemini)</option>
-            </select></div>
-        <div class="p-2 d-flex flex-wrap gap-1" id="feeAiQuick">
-            <button type="button" class="btn btn-outline-primary btn-sm">Today fee collection</button><button
-                type="button" class="btn btn-outline-primary btn-sm">Total students</button><button type="button"
-                class="btn btn-outline-primary btn-sm">Class-wise strength</button><button type="button"
-                class="btn btn-outline-primary btn-sm">Total staff</button><button type="button"
-                class="btn btn-outline-primary btn-sm">Student attendance</button><button type="button"
-                class="btn btn-outline-primary btn-sm">Staff attendance</button>
-            <button type="button" class="btn btn-outline-primary btn-sm">This month fee collection</button><button
-                type="button" class="btn btn-outline-primary btn-sm">Last month fee collection</button><button
-                type="button" class="btn btn-outline-primary btn-sm">Class-wise boys and girls</button>
-        </div>
-        <form id="feeAiForm" class="p-2 d-flex gap-2"><input id="feeAiInput" class="form-control" maxlength="300"
-                required placeholder="Ask a question..." aria-label="Question"><button class="btn btn-primary"
-                type="submit">Send</button></form>
-    </section>
-    <script>
-        (() => {
-            const panel = document.getElementById('feeAiPanel'), toggle = document.getElementById('feeAiToggle'), input = document.getElementById('feeAiInput'), log = document.getElementById('feeAiLog'); let busy = false;
-            function show(open) { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); if (open) input.focus(); }
-            toggle.onclick = () => show(panel.hidden); document.getElementById('feeAiClose').onclick = () => show(false);
-            function add(text) { const d = document.createElement('div'); d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
-            async function ask(q, mode = document.getElementById('feeAiMode').value) { if (busy || !q.trim()) return; busy = true; add('You: ' + q); const reply = add('Loading...'); try { const r = await fetch({{ url_for('ai_bp.ask')| tojson }}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, mode: mode }) }); const data = await r.json(); reply.textContent = data.answer || 'Unable to retrieve data.';
-        }catch (e) { reply.textContent = 'Unable to connect. Please log in again or retry.'; } finally { busy = false; log.scrollTop = log.scrollHeight; }}
-        document.getElementById('feeAiForm').onsubmit = e => { e.preventDefault(); if (busy) return; ask(input.value); input.value = ''; }; document.getElementById('feeAiQuick').onclick = e => { if (e.target.tagName === 'BUTTON') ask(e.target.textContent, 'data'); };}) ();
-    </script>
+    {% include 'ask_daksh_widget.html' %}
     {% endif %}
 
+    <script src="{{ url_for('static', filename='js/daksh_menu_layout.js') }}"></script>
+    <div id="daksh-menu-edge" aria-hidden="true" hidden></div>
+    <button id="daksh-menu-show" type="button" aria-label="Show menu" aria-expanded="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>Show Menu</button>
+    <script src="{{ url_for('static', filename='js/daksh_menu_autohide.js') }}"></script>
 </body>
 
 </html>

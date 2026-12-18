@@ -410,5 +410,13 @@ if os.getenv("PASSKEY_ORIGIN", "").startswith("https://"):
     app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Lax")
 
+# DAKSH STUDENT 360 INTEGRATION
+from student360 import bp as student360_bp
+app.register_blueprint(student360_bp, url_prefix="/student-360")
+
+# DAKSH AUTO SUBSTITUTE INTEGRATION
+from auto_substitute import bp as auto_substitute_bp
+app.register_blueprint(auto_substitute_bp, url_prefix="/auto-substitute")
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)

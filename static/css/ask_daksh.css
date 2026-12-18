@@ -1,0 +1,38 @@
+#askDaksh{--dblue:#184e9c;--dnavy:#142f54;--dlight:#eff5fd;--dline:#dce5f0;position:fixed;z-index:1090;right:20px;bottom:20px;font:14px/1.45 system-ui,sans-serif;color:var(--dnavy)}
+#askDaksh *{box-sizing:border-box}#askDaksh [hidden]{display:none!important}
+#askDaksh button,#askDaksh input{font:inherit}#askDaksh button{cursor:pointer}
+#dakshOpen{display:flex;align-items:center;gap:9px;border:0;border-radius:32px;background:linear-gradient(120deg,#17458e,#2675c8);color:white;font-weight:700!important;padding:13px 20px;box-shadow:0 8px 26px #122e5550;margin-left:auto}
+#askDaksh svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#dakshPanel{position:absolute;bottom:63px;right:0;width:min(460px,calc(100vw - 40px));max-height:calc(100dvh - 110px);display:flex;flex-direction:column;background:white;border:1px solid var(--dline);border-radius:20px;overflow:hidden;box-shadow:0 18px 55px #162d5640}
+.daksh-header{display:flex;align-items:center;gap:11px;color:white;padding:14px 16px;background:linear-gradient(120deg,#133461,#2164ac)}
+.daksh-logo{width:40px;height:40px;border-radius:13px;background:#ffffff24;display:grid;place-items:center;font-size:24px;font-weight:800}
+.daksh-header strong{display:block;font-size:17px}.daksh-header small{display:block;opacity:.84}
+#dakshClose{margin-left:auto;font-size:26px!important;color:#fff;border:0;background:none;line-height:1;padding:4px}
+#dakshMessages{min-height:130px;height:320px;overflow:auto;background:#f3f7fc;padding:16px;display:flex;flex-direction:column;gap:10px}
+.daksh-answer,.daksh-question{padding:12px 14px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.daksh-answer{background:white;border:1px solid #e2e9f2;align-self:stretch}.daksh-answer strong{display:block;margin-bottom:6px;font-size:15px}
+.daksh-answer p{margin:0}.daksh-question{align-self:flex-end;background:#205aa7;color:white;max-width:90%}
+.daksh-context{font-size:12px;color:#506781;margin-bottom:9px}.daksh-source{font-size:11.5px;color:#5d718a;margin-top:10px;border-top:1px solid var(--dline);padding-top:8px}
+.daksh-lines{display:flex;flex-direction:column;gap:5px}.daksh-lines span:first-child{font-weight:700;color:#174c85}.daksh-lines .warning{color:#a45100;font-weight:600}
+.daksh-suggestions{display:flex;gap:6px;padding:10px 14px;flex-wrap:wrap;max-height:110px;overflow:auto}
+.daksh-suggestions button{border:1px solid #cbdcf0;border-radius:20px;background:#f7fbff;color:#1d5796;padding:5px 9px;font-size:12px!important}
+.daksh-suggestions button:hover{background:#e2efff}
+#dakshForm{display:flex;gap:8px;margin:0;padding:8px 14px}
+#dakshQuery{flex:1;min-width:0;border:1px solid #c6d4e5;border-radius:10px;padding:10px 11px;outline-color:#4388d5}
+#dakshSend{border:0;border-radius:10px;background:#2164ac;color:#fff;width:43px;display:grid;place-items:center}
+#askDaksh button:disabled{opacity:.55;cursor:wait}#askDaksh footer{display:flex;justify-content:space-between;align-items:center;padding:5px 14px 12px;color:#58718d;font-size:11.5px}
+#dakshClear{border:0;background:none;color:#2164ac;padding:3px}.daksh-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+@media(max-height:650px){#dakshMessages{height:210px}.daksh-suggestions{max-height:75px}}
+@media(max-width:480px){#askDaksh{right:12px;bottom:12px}#dakshPanel{width:calc(100vw - 24px)}}
+.daksh-voice-settings{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:4px 14px 1px;color:#45627e;font-size:12px;flex-shrink:0}
+#dakshListenLang{font:inherit;padding:5px 8px;background:#f7fbff;border:1px solid #cbdcf0;border-radius:8px;color:#184e9c}
+.daksh-speech-toggle{display:flex;align-items:center;gap:5px;margin:0;cursor:pointer}
+.daksh-speech-toggle input{accent-color:#2164ac}
+#dakshMic{width:42px;flex-shrink:0;display:grid;place-items:center;border:1px solid #bfd4ea;border-radius:10px;background:#edf5ff;color:#184e9c}
+#dakshMic[aria-pressed=true]{color:#fff;background:#c03939;border-color:#c03939}
+#dakshStopVoice,.daksh-read{background:transparent;color:#2164ac;border:1px solid #cbdcf0;border-radius:8px;font-size:12px!important;padding:4px 8px}
+.daksh-read{display:inline-flex;align-items:center;gap:5px;margin-top:10px}
+.daksh-read svg{width:14px!important;height:14px!important}
+.daksh-voice-status{padding:4px 14px;color:#365b85;font-size:12px;flex-shrink:0;overflow-wrap:anywhere}
+#dakshSend{flex-shrink:0}
+@media(max-height:600px){#dakshMessages{min-height:95px;height:170px}.daksh-suggestions{max-height:58px}}

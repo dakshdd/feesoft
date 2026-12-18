@@ -1,0 +1,23 @@
+/* Extension to the existing shared Side/Top menu layout. */
+.daksh-pin-controls{display:flex;gap:5px;align-items:center;padding:4px;margin:0 0 14px;border:1px solid #8babc355;border-radius:10px;background:#142b45aa}
+.daksh-pin-controls[hidden],#daksh-menu-edge[hidden],#daksh-menu-show[hidden]{display:none!important}
+.daksh-pin-controls button{display:inline-flex;justify-content:center;align-items:center;gap:4px;flex:1;padding:7px 8px;border:0;border-radius:6px;background:transparent;color:#e3ecf5;white-space:nowrap;font:600 12px/1.3 system-ui,"Segoe UI",sans-serif;cursor:pointer}
+.daksh-pin-controls button[aria-pressed=true]{background:#e7f1ff;color:#194981;box-shadow:0 1px 4px #152f5030}
+.daksh-pin-controls button:disabled{opacity:.35;cursor:default}
+.daksh-pin-controls svg,#daksh-menu-show svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.daksh-pin-controls button:focus-visible,#daksh-menu-show:focus-visible{outline:2px solid #91cbff;outline-offset:2px}
+body.daksh-menu-top .daksh-pin-controls{margin:0;flex:none}
+body.daksh-auto-hide .sidebar{position:fixed!important;z-index:1040!important;left:0!important;top:0!important;transition:left .22s ease,top .22s ease,visibility 0s}
+body.daksh-auto-hide:not(.daksh-menu-top) .sidebar{box-shadow:5px 0 22px #102a454a}
+body.daksh-auto-hide.daksh-menu-top .sidebar{right:0!important;max-height:none!important}
+body.daksh-auto-hide:not(.daksh-menu-top):not(.daksh-auto-visible) .sidebar{left:calc(-1 * var(--daksh-auto-width,250px) - 20px)!important;visibility:hidden!important;pointer-events:none!important;transition:left .22s ease,visibility 0s .22s}
+body.daksh-auto-hide.daksh-menu-top:not(.daksh-auto-visible) .sidebar{top:calc(-1 * var(--daksh-auto-height,180px) - 20px)!important;visibility:hidden!important;pointer-events:none!important;transition:top .22s ease,visibility 0s .22s}
+/* In auto mode the revealed menu overlays the page: no reflow on every hover. */
+body.daksh-auto-hide .content{margin-left:0!important;margin-top:0!important;width:100%!important;padding:15px 20px!important;box-sizing:border-box}
+body.daksh-auto-hide .content iframe[name="contentFrame"]{height:max(340px,calc(100vh - 74px))!important;height:max(340px,calc(100dvh - 74px))!important;display:block}
+#daksh-menu-edge{position:fixed;z-index:1045;left:0;top:0;bottom:0;width:8px;background:transparent}
+body.daksh-menu-top #daksh-menu-edge{width:auto;right:0;bottom:auto;height:8px}
+#daksh-menu-show{position:fixed;z-index:1046;display:flex;align-items:center;gap:6px;left:0;top:42%;background:#1b579d;color:white;cursor:pointer;font:600 12px/1.3 system-ui,"Segoe UI",sans-serif;border:1px solid #6ca0e1;border-left:0;border-radius:0 9px 9px 0;padding:10px 9px;box-shadow:0 3px 14px #163d6655}
+body.daksh-menu-top #daksh-menu-show{left:50%;top:0;transform:translateX(-50%);border:1px solid #6ca0e1;border-top:0;border-radius:0 0 9px 9px;padding:7px 13px}
+@media(max-width:760px){body.daksh-auto-hide .content{padding:10px!important}body.daksh-menu-top .daksh-pin-controls button{padding:5px 6px}#daksh-menu-show{padding:12px 10px}.daksh-pin-controls{gap:3px}}
+@media(prefers-reduced-motion:reduce){body.daksh-auto-hide .sidebar{transition:none!important}}
