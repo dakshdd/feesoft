@@ -586,7 +586,7 @@
                                 class="nav-link text-white" href="{{ url_for('direct_upi_bp.index') }}"
                                 target="contentFrame">📲 UPI Verify</a></li>{% endif %}{% if super_admin() %}<li><a
                                 class="nav-link text-white" target="contentFrame"
-                                href="{{ url_for('security_admin.user_management') }}">👥 User Management</a></li>{%
+                                href="{{ url_for('security_admin.user_management') }}">👥 User Management</a></li><li><a class="nav-link text-white" target="_top" href="{{ url_for('super_passkey.settings_page') }}">🔐 Biometric Login Settings</a></li>{%
                         endif %}{% if admin_menu_allowed('security_admin.permissions') %}<li><a
                                 class="nav-link text-white" target="contentFrame"
                                 href="{{ url_for('security_admin.permissions') }}"><svg aria-hidden="true" width="16"

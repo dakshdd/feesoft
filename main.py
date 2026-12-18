@@ -403,5 +403,12 @@ install_security(app)
 from direct_upi import bp as direct_upi_bp
 app.register_blueprint(direct_upi_bp,url_prefix="/direct-upi")
 
+# DAKSH PASSKEY INTEGRATION
+from super_passkey import bp as super_passkey_bp
+app.register_blueprint(super_passkey_bp)
+if os.getenv("PASSKEY_ORIGIN", "").startswith("https://"):
+    app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,
+                      SESSION_COOKIE_SAMESITE="Lax")
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
