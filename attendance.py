@@ -3,7 +3,9 @@ import os
 from datetime import datetime
 from pymongo import MongoClient
 from db import master_collection, users_collection
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for
+from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, abort
+from security_runtime import check_csrf
+from student_photo_store import scoped_photo_response
 
 attendance_bp = Blueprint("attendance_bp", __name__)
 client = MongoClient(os.getenv("MONGO_URI"))
@@ -101,6 +103,7 @@ def teacher_attendance_students():
         }
     ).sort("adm_code", 1))
 
+    for row in students: row["photo_url"]=url_for(".student_photo",adm_code=row["adm_code"]) if row.get("photo") else ""
     return jsonify(students)
 
 
@@ -233,13 +236,27 @@ def get_students():
         }
     ).sort("adm_code", 1))
 
+    for row in students: row["photo_url"]=url_for(".student_photo",adm_code=row["adm_code"]) if row.get("photo") else ""
     return jsonify(students)
 
+
+@attendance_bp.get("/attendance/student-photo/<adm_code>")
+def student_photo(adm_code):
+    q={**roster_scope(),"adm_code":adm_code}
+    if session.get("role")=="teacher":
+        _,cls,sec=get_teacher_details()
+        if not cls or not sec:abort(403)
+        q.update({"class":cls,"sec":sec})
+    elif session.get("role")!="admin":abort(403)
+    student=master_collection.database.student_sessions.find_one(q)
+    if not student:abort(404)
+    return scoped_photo_response(master_collection.database.students_photos,student)
 
 # ================= SAVE ATTENDANCE =================
 
 @attendance_bp.route("/save_attendance", methods=["POST"])
 def save_attendance():
+    check_csrf()
     from security_admin import require
     if session.get("role")=="teacher":
         require("attendance","add"); require("attendance","edit")

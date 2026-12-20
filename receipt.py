@@ -4,7 +4,6 @@ receipt_bp = Blueprint("receipt_bp", __name__)
 
 
 @receipt_bp.route("/", methods=["GET", "POST"])
-@receipt_bp.route("/home", methods=["GET", "POST"])
 def receipts_home():
     if request.method == "POST":
         if request.form.get("receipt_no"):

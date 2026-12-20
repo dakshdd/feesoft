@@ -3,7 +3,7 @@ import re
 import os
 import json
 from datetime import datetime, timedelta, timezone
-from flask import Flask, render_template, request, redirect, url_for, session
+from flask import Flask, render_template, request, redirect, url_for, session, abort
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from db import (
@@ -35,7 +35,8 @@ from teachers_staff import teachers_staff_bp
 from tc_issue import tc_issue_bp
 
 app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY", "dev_secret")
+from security_runtime import configure_session, csrf_token, check_csrf, login_attempt, login_success
+configure_session(app)
 app.permanent_session_lifetime = timedelta(minutes=30)
 
 
@@ -46,13 +47,13 @@ def restrict_clerk_access():
         allowed = ["dashboard", "home", "logout", "login", "static"]
         blueprints = (
             "master_bp", "fee_entry_bp", "receipt_bp",
-            "studledg_bp", "dailyreport_bp", "defaulter_bp", "fee_reminder_bp"
+            "studledg_bp", "dailyreport_bp", "defaulter_bp", "fee_reminder_bp", "student_crud_bp", "classrpt_bp", "studledg_mob_bp"
         )
         endpoint = request.endpoint or ""
-        if endpoint not in allowed and not endpoint.startswith(
+        if endpoint and endpoint not in allowed and not endpoint.startswith(
             tuple(x + "." for x in blueprints)
         ):
-            return redirect(url_for("dashboard"))
+            abort(403)
 
 
 # ---------------- FEE DATA ----------------
@@ -101,6 +102,10 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
+        check_csrf()
+        if not username or len(username)>128 or not password or len(password)>512:
+            return render_template("login.html", error="Invalid username or password.")
+        attempt=login_attempt(users_collection.database,"web-staff",username)
         user = users_collection.find_one({
             "username": {"$regex": f"^{re.escape(username)}$", "$options": "i"}
         })
@@ -115,6 +120,7 @@ def login():
 
         from security_admin import account_active, account_version, record_login
         if valid and account_active(user):
+            login_success(users_collection.database,attempt)
             session.clear()
             session.permanent = True
             role = user.get("role", "user")
@@ -259,6 +265,7 @@ def create_user():
     classes = list(fee_data.keys())
 
     if request.method == "POST":
+        check_csrf()
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         role = request.form.get("role", "")
@@ -313,6 +320,7 @@ def reset_password():
         return redirect(url_for("login"))
 
     if request.method == "POST":
+        check_csrf()
         adm = request.form.get("adm_code", "").strip()
         password = request.form.get("new_password", "")
         if not adm or not password:
@@ -400,6 +408,17 @@ from security_admin import bp as security_bp, install as install_security
 app.register_blueprint(security_bp, url_prefix="/security")
 install_security(app)
 
+@app.before_request
+def protect_private_uploads():
+    # Old raw photo URLs must never serve private images anonymously.
+    # Current forms use school/session-scoped photo endpoints instead.
+    if request.endpoint == "static":
+        name = str((request.view_args or {}).get("filename", "")).replace("\\", "/").lstrip("/")
+        import posixpath
+        if posixpath.normpath(name).split("/", 1)[0].casefold() == "uploads":
+            abort(403)
+
+
 from direct_upi import bp as direct_upi_bp
 app.register_blueprint(direct_upi_bp,url_prefix="/direct-upi")
 
@@ -417,6 +436,12 @@ app.register_blueprint(student360_bp, url_prefix="/student-360")
 # DAKSH AUTO SUBSTITUTE INTEGRATION
 from auto_substitute import bp as auto_substitute_bp
 app.register_blueprint(auto_substitute_bp, url_prefix="/auto-substitute")
+
+# DAKSH SCHOOL WING INTEGRATION
+from school_wing_admin import bp as school_wing_bp
+# DAKSH SCHOOL GROUP EXTENDED
+import school_wing_more  # registers additional routes before blueprint registration
+app.register_blueprint(school_wing_bp,url_prefix="/school-groups")
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)

@@ -1,4 +1,5 @@
 from academic_scope import academic_scope
+from security_runtime import check_csrf
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash
 from datetime import datetime
 from bson import ObjectId
@@ -6,6 +7,10 @@ from db import get_school, school_db
 
 homework_bp = Blueprint("homework_bp", __name__)
 homework_col = school_db["homework"]
+
+@homework_bp.before_request
+def protect_homework_writes():
+    if request.method=="POST":check_csrf()
 
 CLASSES = ["NURSERY", "LKG", "UKG", "1st", "2nd", "3rd", "4th", "5th", "6th",
            "7th", "8th", "9th", "10th", "11th", "12th"]
@@ -164,7 +169,7 @@ def teacher_homework_edit(id):
 
 
 # ================= TEACHER DELETE =================
-@homework_bp.route("/teacher-homework/delete/<id>")
+@homework_bp.route("/teacher-homework/delete/<id>",methods=["POST"])
 def teacher_homework_delete(id):
 
     if not session.get("teacher_logged_in"):
@@ -248,7 +253,7 @@ def homework_edit(id):
 
 
 # ================= ADMIN DELETE =================
-@homework_bp.route("/homework/delete/<id>")
+@homework_bp.route("/homework/delete/<id>",methods=["POST"])
 def homework_delete(id):
 
     if session.get("role") != "admin" or not session.get("user"):

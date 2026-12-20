@@ -162,7 +162,7 @@
             <h3>{% if edit %}✏️ Edit Homework{% else %}➕ Add Homework{% endif %}</h3>
 
             <form method="POST"
-                action="{% if edit %}{{ url_for('homework_bp.teacher_homework_edit',id=edit._id) }}{% else %}{{ url_for('homework_bp.teacher_homework_add') }}{% endif %}">
+                action="{% if edit %}{{ url_for('homework_bp.teacher_homework_edit',id=edit._id) }}{% else %}{{ url_for('homework_bp.teacher_homework_add') }}{% endif %}"><input type="hidden" name="csrf" value="{{ sgn_csrf() }}">
 
                 <div class="row">
                     <div>
@@ -183,9 +183,9 @@
 
                 <textarea name="description" required>{{ edit.description if edit else '' }}</textarea>
 
-                <button type="submit">
+                {% if module_allowed("homework", "edit" if edit else "add") %}<button type="submit">
                     {% if edit %}Update Homework{% else %}Add Homework{% endif %}
-                </button>
+                </button>{% endif %}
 
                 {% if edit %} <a href="{{ url_for('homework_bp.teacher_homework') }}"> <button type="button"
                         class="cancel">Cancel</button> </a>
@@ -215,13 +215,11 @@
                 </p>
 
                 <div class="actions">
-                    <a href="{{ url_for('homework_bp.teacher_homework_edit',id=h._id) }}">
+                    {% if module_allowed('homework','edit') %}<a href="{{ url_for('homework_bp.teacher_homework_edit',id=h._id) }}">
                         <button type="button" class="edit">Edit</button>
-                    </a>
+                    </a>{% endif %}
 
-                    <a href="{{ url_for('homework_bp.teacher_homework_delete',id=h._id) }}"
-                        onclick="return confirm('Delete this homework?')"> <button type="button"
-                            class="delete">Delete</button> </a>
+                    {% if module_allowed('homework','delete') %}<form method="post" action="{{url_for('homework_bp.teacher_homework_delete',id=h._id)}}" style="display:inline" onsubmit="return confirm('Delete this homework?')"><input type="hidden" name="csrf" value="{{sgn_csrf()}}"><button type="submit" class="delete">Delete</button></form>{% endif %}
 
                 </div>
 

@@ -14,6 +14,21 @@ TEACHER = {'attendance':('Attendance Entry','view add edit'),'attendance_report'
 ADMIN={'home': ('Dashboard', 'view'), 'master_bp': ('Admission', 'view'), 'fee_entry_bp': ('Fee Entry', 'view'), 'receipt_bp': ('Receipts', 'view'), 'studledg_bp': ('Student Ledger', 'view'), 'dailyreport_bp': ('Daily Report', 'view'), 'defaulter_bp': ('Defaulters', 'view'), 'fee_reminder_bp': ('Fee Reminder', 'view'), 'expense_bp': ('Expenses', 'view'), 'payroll_bp': ('Payroll', 'view'), 'library_bp': ('Library', 'view'), 'exam_config': ('Exam Configuration', 'view'), 'report_card_bp': ('Report Cards', 'view'), 'marks_entry_bp': ('Marks Entry', 'view'), 'attendance_bp': ('Attendance', 'view'), 'transport_bp': ('Transport', 'view'), 'transport_settings': ('Transport Settings', 'view'), 'school_settings': ('School Settings', 'view'), 'academic_sessions': ('Academic Sessions', 'view'), 'fee_heads': ('Fee Heads', 'view'), 'dynamic_structure': ('Fee Structure', 'view'), 'student_promotion': ('Promotion', 'view'), 'student_crud_bp': ('Student Modify', 'view'), 'classrpt_bp': ('Class Report', 'view'), 'tc_issue_bp': ('Transfer Certificate', 'view'), 'teachers_staff_bp': ('Teachers and Staff', 'view'), 'school_communication': ('Communication', 'view'), 'homework_bp': ('Homework', 'view'), 'timetable_bp': ('Timetable', 'view'), 'direct_upi_bp': ('UPI Verification', 'view'), 'transaction_cancel': ('Transaction Cancel', 'view'), 'feestru_bp': ('Fee Structure Legacy', 'view')}
 ADMIN.pop('teachers_staff_bp',None)
 ADMIN.update({k:CLERK[k] for k in ('master_bp','fee_entry_bp','receipt_bp','studledg_bp','dailyreport_bp')})
+# Accounts menu: the two Student screens intentionally have separate grants,
+# although both use student_crud_bp. Retain existing seven grant keys.
+CLERK = {
+    'master_bp': ('New Admission', 'view add print'),
+    'student_details': ('Student Details', 'view'),
+    'fee_entry_bp': ('Fee Entry', 'view add'),
+    'receipt_bp': ('Re-Print Receipts', 'view print'),
+    'studledg_bp': ('Student Ledger', 'view print'),
+    'dailyreport_bp': ('Daily Report', 'view print'),
+    'defaulter_bp': ('Defaulter Report', 'view print'),
+    'fee_reminder_bp': ('Fee Reminder', 'view add'),
+    'student_crud_bp': ('Student Modify', 'view edit print'),
+    'classrpt_bp': ('Class Report', 'view print'),
+}
+NEW_CLERK_MODULES = {'student_details','student_crud_bp','classrpt_bp'}
 ROLES={'admin':ADMIN,'clerk':CLERK,'teacher':TEACHER}
 def account_active(user):
     return bool(user) and user.get('active', True) is not False and str(user.get('status', '')).lower() not in ('inactive','disabled')
@@ -69,7 +84,10 @@ def allowed(role, sid, username, module, action='view'):
         cache[key]=school_db.user_permissions.find_one({'school_id':sid,'username':username,'role':role})
         if cache[key] is None and role=='clerk': cache[key]=school_db.user_permissions.find_one({'school_id':sid,'username':username,'role':{'$exists':False}})
     p=cache[key]
-    if p is None: return role!='admin'
+    if p is None:
+        # Unconfigured Admin and Clerk accounts have no module access.
+        # Preserve the existing Teacher default.
+        return role=='teacher'
     if 'grants' in p: return 'view' in p['grants'].get(module,[]) and action in p['grants'].get(module,[])
     return module in p.get('view',[]) and (action in ('view','print') or module in p.get('write',[]))
 def permitted(module, action='view'):
@@ -77,6 +95,23 @@ def permitted(module, action='view'):
     return allowed(session.get('role'),school(),session.get('user'),module,action)
 def require(module,action='view'):
     if not permitted(module,action): abort(403)
+def require_clerk_student_route(name, method):
+    # Explicit allowlist: a future route must not inherit access automatically.
+    if name in ('complete_details','complete_details_photo') and method in ('GET','HEAD'):
+        require('student_details')
+    elif name in ('home','modify_admission','search_students') and method in ('GET','HEAD'):
+        require('student_crud_bp')
+    elif name=='update_admission' and method=='POST':
+        require('student_crud_bp','edit')
+    elif name=='print_admission' and method in ('GET','HEAD'):
+        require('student_crud_bp','print')
+    elif name=='download_document' and method in ('GET','HEAD'):
+        # Both screens link to the same read-only document endpoint.
+        if not (permitted('student_details') or permitted('student_crud_bp')):
+            abort(403)
+    else:
+        abort(403)
+
 def install(app):
     @app.errorhandler(403)
     def permission_denied(error):
@@ -85,7 +120,9 @@ def install(app):
             return jsonify(success=False, message=message), 403
         return render_template_string('<main style="font:16px Arial;padding:30px;color:#9b2525"><h2>Access denied</h2><p>{{message}}</p><button onclick="history.back()">Go Back</button></main>', message=message), 403
     @app.context_processor
-    def context(): return {'module_allowed':permitted,'super_admin':super_admin,'admin_menu_allowed':admin_menu_allowed}
+    def context():
+        from security_runtime import csrf_token
+        return {'module_allowed':permitted,'super_admin':super_admin,'admin_menu_allowed':admin_menu_allowed,'sgn_csrf':csrf_token}
     @app.before_request
     def security_guard():
         g.audit_actor=session.get('user'); g.audit_school=school(); g.audit_role=session.get('role')
@@ -97,27 +134,48 @@ def install(app):
                 session.clear()
                 return redirect(url_for('login'))
         if role not in ROLES or super_admin(): return
+        if b=='studledg_mob_bp': return
         if ep in ('static','login','logout','dashboard','teacher_login_bp.teacher_login','teacher_login_bp.teacher_dashboard','teacher_login_bp.teacher_logout') or b=='mobile_staff': return
+        if not ep: return  # Let Flask return its normal 404.
+        if ep=='fee_entry_bp.live_student_search' and request.method in ('GET','HEAD') and role in ('admin','clerk'):
+            if permitted('fee_entry_bp') or permitted('studledg_bp'): return
+            abort(403)
         if role=='admin':
             m=admin_module(ep)
             if m not in ADMIN: abort(403)
             action='view'
             if m in ('master_bp','fee_entry_bp') and name in ('save_master','save_planned','receive_payment'): action='add'
             if name=='admission_detail' or (m=='dailyreport_bp' and request.form.get('export')): action='print'
-            if name=='reprint_receipt': require('fee_entry_bp'); require('receipt_bp','print'); return
+            if name=='reprint_receipt': require('receipt_bp','print'); return
             require(m,action)
             return
         if role=='clerk':
+            if b=='student_crud_bp':
+                require_clerk_student_route(name, request.method)
+                return
+            if b=='classrpt_bp':
+                # POST filters a report; it does not mutate records.
+                if name!='class_report' or request.method not in ('GET','HEAD','POST'): abort(403)
+                require('classrpt_bp')
+                return
+            if ep=='master_bp.student_photo' and request.method in ('GET','HEAD'):
+                # Modify form may use the admission photo route. The route itself
+                # still checks school, academic session and student status.
+                if permitted('master_bp') or permitted('student_crud_bp') or permitted('student_details'):
+                    return
+                abort(403)
             if b not in CLERK or name=='transaction_cancel_home': abort(403)
-            if name=='reprint_receipt': require('fee_entry_bp'); require('receipt_bp','print'); return
+            if name=='reprint_receipt': require('receipt_bp','print'); return
             action='view'
             if name in ('save_master','save_planned','receive_payment','open_chat','send'): action='add'
             if name=='admission_detail' or (b=='dailyreport_bp' and request.form.get('export')): action='print'
             require(b,action)
         else:
             if b=='attendance_bp':
-                if name not in ('teacher_attendance','teacher_attendance_students','teacher_attendance_report','attendance_entry','get_students','save_attendance','load_attendance','monthly_attendance_data'): abort(403)
-                require('attendance_report' if name in ('teacher_attendance_report','monthly_attendance_data') else 'attendance')
+                if name not in ('teacher_attendance','teacher_attendance_students','teacher_attendance_report','attendance_entry','get_students','save_attendance','load_attendance','monthly_attendance_data','student_photo'): abort(403)
+                if name=='student_photo':
+                    if not (permitted('attendance') or permitted('attendance_report')): abort(403)
+                else: require('attendance_report' if name in ('teacher_attendance_report','monthly_attendance_data') else 'attendance')
             elif b=='marks_entry_bp': require('marks')
             elif b=='homework_bp' and name.startswith('teacher_homework'):
                 require('homework', 'delete' if name.endswith('_delete') else 'edit' if name.endswith('_edit') else 'add' if name.endswith('_add') else 'view')

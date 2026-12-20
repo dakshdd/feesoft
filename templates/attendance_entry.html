@@ -145,9 +145,9 @@
 
         <div class="mt-3 mb-5">
 
-            <button class="btn btn-success save-btn" onclick="saveAttendance()">
+            {% if not teacher or (module_allowed('attendance','add') and module_allowed('attendance','edit')) %}<button class="btn btn-success save-btn" onclick="saveAttendance()">
                 💾 Save Attendance
-            </button>
+            </button>{% endif %}
 
         </div>
 
@@ -215,9 +215,7 @@
 
                             students.forEach((stu, index) => {
 
-                                let photo = stu.photo
-                                    ? "/static/uploads/" + stu.photo
-                                    : "/static/user.png";
+                                let photo = stu.photo_url || "";
 
                                 let status = map[stu.adm_code] || "P";
 
@@ -235,16 +233,15 @@
 
                                 <div class="col-2 text-center">
 
-                                    <img src="${photo}"
-                                         class="student-img">
+                                    ${photo ? `<img src="${photo}" class="student-img" alt="Student photo" onerror="this.hidden=true">` : '<span class="student-img" aria-label="No student photo">—</span>'}
 
                                 </div>
 
 
                                 <div class="col-4">
 
-                                    <b>${stu.student_name}</b><br>
-                                    ${stu.adm_code}
+                                    <b>${escapeHtml(stu.student_name)}</b><br>
+                                    ${escapeHtml(stu.adm_code)}
 
                                 </div>
 
@@ -279,6 +276,10 @@
 
 
         // Radio Button HTML
+
+        function escapeHtml(value) {
+            const d=document.createElement("div"); d.textContent=String(value ?? ""); return d.innerHTML;
+        }
 
         function radio(i, val, label, color, current) {
 
@@ -349,7 +350,7 @@
                 method: "POST",
 
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json", "X-SGN-CSRF": {{ sgn_csrf()|tojson }}
                 },
 
                 body: JSON.stringify(payload)

@@ -390,9 +390,9 @@
             Back
         </a>
 
-        <button onclick="window.print()">
+        {% if session.get('role') != 'clerk' or module_allowed('defaulter_bp','print') %}<button onclick="window.print()">
             Print Defaulter Report
-        </button>
+        </button>{% endif %}
 
     </div>
 

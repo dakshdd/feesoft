@@ -633,7 +633,7 @@ th {
 
             <td class="no-print">
 
-                {% if not t.is_cancelled %}
+                {% if not t.is_cancelled and module_allowed('receipt_bp','print') %}
 
                 <a href="{{url_for(
                     'fee_entry_bp.reprint_receipt',
@@ -680,13 +680,13 @@ th {
 
 </div>
 
-<div class="print-area">
+{% if module_allowed('studledg_bp','print') %}<div class="print-area">
 
     <button onclick="window.print()">
         Print Student Ledger
     </button>
 
-</div>
+</div>{% endif %}
 
 {% endif %}
 

@@ -12,12 +12,18 @@ from admission_policy import ADMISSION_CATEGORIES, is_ews, category_amount, bus_
 from fee_entry import cents, gross_rows, ledger
 from dynamic_structure import money, annual
 from admission_details import (profile_values,state_values,concession_values,transport_profile,transport_percent,document_state,template_context,EDITABLE_STATES,DOCUMENT_TYPES)
-from student_photo_store import save_photo
+from student_photo_store import save_photo, scoped_photo_response, scoped_photo_available
+# DAKSH GROUP PRINT BRANDING
+from school_wing_print import print_branding
 
 student_crud_bp = Blueprint('student_crud_bp', __name__)
 
 def context():
-    if not session.get('user') or session.get('role') != 'admin': abort(403)
+    role=session.get('role')
+    if not session.get('user') or role not in ('admin','clerk'): abort(403)
+    if role=='clerk':
+        from security_admin import require_clerk_student_route
+        require_clerk_student_route((request.endpoint or '').rsplit('.',1)[-1], request.method)
     db=master_collection.database
     sid=session.get('school_id') or 'SCHOOL001'
     active=ensure_active_session(db,sid)
@@ -37,7 +43,7 @@ def show(adm='', error='', printing=False):
     return render_template("admission_modify.html",s=s,adm=adm,error=error or ("Student not found" if adm and not s else ""),
         year=sc["academic_session"],buses=bus_master_list(db,sc["school_id"]),stands=routes,applications=applications,
         classes=sorted(set(structures)|({s["class"]} if s else set())),csrf=session.setdefault("modify_csrf",secrets.token_urlsafe(32)),
-        printing=printing,school=get_school(sc["school_id"]) or {},updated=request.args.get("updated")=="1",actor=session["user"],**template_context())
+        printing=printing,school=print_branding(db,s,get_school(sc["school_id"]) or {}),updated=request.args.get("updated")=="1",actor=session["user"],role=session.get("role"),**template_context())
 
 @student_crud_bp.get('/search')
 def search_students():
@@ -168,7 +174,11 @@ def print_admission(adm_code):
 
 @student_crud_bp.route('/')
 @student_crud_bp.route('/home')
-def home(): return redirect(url_for('.modify_admission'))
+def home():
+    if session.get('role')=='clerk':
+        from security_admin import require
+        require('student_crud_bp')
+    return redirect(url_for('.modify_admission'))
 
 # Registration and modification templates are in templates/admission_modify.html.
 
@@ -205,7 +215,7 @@ def _details_payload(db,sc,student):
     """Expose only intentional profile information, never credential hashes or tokens."""
     profile={k:student.get(k) for k in DETAILS_PROFILE_FIELDS}
     adm=student["adm_code"]
-    photo_saved=bool(student.get("photo") and db.students_photos.find_one({"_id":adm},{"_id":1}))
+    photo_saved=scoped_photo_available(db.students_photos,student)
     metadata=student.get("admission_documents") or {}
     docs=[]
     for key,label in DOCUMENT_TYPES:
@@ -293,11 +303,6 @@ def complete_details():
 def complete_details_photo(adm_code):
     db,sc=context()
     student=db.student_sessions.find_one({**sc,"status":{"$in":list(EDITABLE_STATES)},"adm_code":adm_code.strip().upper()},
-                                          {"adm_code":1,"photo":1})
+                                          {"adm_code":1,"photo":1,"school_id":1})
     if not student or not student.get("photo"): abort(404)
-    doc=db.students_photos.find_one({"_id":student["adm_code"]})
-    if not doc or not doc.get("photo"): abort(404)
-    response=send_file(BytesIO(bytes(doc["photo"])),mimetype="image/jpeg",
-        as_attachment=request.args.get("download")=="1",download_name="student-photo.jpg",max_age=0)
-    response.headers.update({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
-    return response
+    return scoped_photo_response(db.students_photos,student,download=request.args.get("download")=="1")

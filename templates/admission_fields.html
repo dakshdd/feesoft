@@ -56,7 +56,7 @@
 {{field('inquiry_number','Admission Inquiry Number',data,choices,printing)}}
 <div class="field"><label>Admission Taken By</label><div class="print-value">{{data.get('admission_taken_by') or data.get('created_by') or actor}}</div></div>
 <div class="field"><label>Admission Approved By</label><div class="print-value">{{data.get('admission_approved_by') or 'On confirmation'}}</div></div>
-{{select_field('admission_status','Admission Status',['Confirmed'] if data.get('status')=='Active' else (['Pending','Confirmed','Rejected'] if role=='admin' else ['Pending']),data.get('admission_status') or ('Confirmed' if data.get('status')=='Active' or (not editing and role=='admin') else 'Pending'),printing,true)}}
+{{select_field('admission_status','Admission Status',['Confirmed'] if data.get('status')=='Active' else (['Pending','Confirmed','Rejected'] if role=='admin' else ['Pending']),('Confirmed' if data.get('status')=='Active' else (data.get('admission_status') or ('Confirmed' if not editing and role=='admin' else 'Pending'))),printing or (editing and role!='admin'),true)}}
 {{field('remarks','Office Remarks',data,choices,printing)}}
 </div>{% if not printing %}<p class="hint">Pending and rejected applications are not active students. Only administrators can confirm an application. Confirmed admissions cannot be rejected here.</p>{% endif %}</section>
 {% endmacro %}

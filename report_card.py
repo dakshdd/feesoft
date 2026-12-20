@@ -1,6 +1,9 @@
 from academic_scope import academic_scope, roster_scope
 from flask import Blueprint, render_template, redirect, url_for, request, session
 from db import master_col
+from exam_result_policy import calculate, expected_subjects
+# DAKSH GROUP PRINT BRANDING
+from school_wing_print import print_branding
 
 report_card_bp = Blueprint("report_card_bp", __name__)
 
@@ -13,19 +16,12 @@ def teacher_required():
     return session.get("teacher_logged_in") and session.get("role") == "teacher"
 
 
-def get_result(marks):
-    total = sum(float(x.get("marks", 0) or 0) for x in marks)
-    maximum = sum(float(x.get("max_marks", 0) or 0) for x in marks)
-    percentage = round(total / maximum * 100, 2) if maximum else 0
-    grade = (
-        "A+" if percentage >= 90 else
-        "A" if percentage >= 80 else
-        "B+" if percentage >= 70 else
-        "B" if percentage >= 60 else
-        "C" if percentage >= 50 else
-        "D" if percentage >= 40 else "F"
-    )
-    return total, maximum, percentage, grade, "PASS" if percentage >= 40 else "FAIL"
+def get_result(marks, expected=None):
+    # Explicit expected subjects are supplied by every live report.
+    if expected is None:
+        from exam_result_policy import DEFAULT_SUBJECTS
+        expected=DEFAULT_SUBJECTS
+    return calculate(marks,expected)
 
 
 CLASSES = [
@@ -129,10 +125,11 @@ def view_report_card(adm_code):
         }).sort("subject", 1)
     )
 
-    total, maximum, percentage, grade, result = get_result(marks)
+    total, maximum, percentage, grade, result = get_result(marks,expected_subjects(master_col.database,academic_scope(),student.get("class")))
 
     return render_template(
         "report_card_view.html",
+        school_brand=print_branding(master_col.database,student),
         student=student,
         marks=marks,
         exam=exam,
@@ -202,10 +199,11 @@ def print_all_report_cards():
             }).sort("subject", 1)
         )
 
-        total, maximum, percentage, grade, result = get_result(marks)
+        total, maximum, percentage, grade, result = get_result(marks,expected_subjects(master_col.database,academic_scope(),student.get("class")))
 
         cards.append({
             "student": student,
+            "school_brand": print_branding(master_col.database,student),
             "marks": marks,
             "total": total,
             "maximum": maximum,
@@ -250,7 +248,7 @@ def examination_analysis(mode):
     exams = sorted({str(m['exam']) for docs in records.values() for m in docs if m.get('exam')})
     if exam not in exams:
         exam = ''
-    subjects = sorted({str(m['subject']) for docs in records.values() for m in docs if m.get('exam') == exam and m.get('subject')}) if exam else []
+    subjects = list(expected_subjects(master_col.database,academic_scope(),cls)) if exam else []
     rows = []
     for s in students if exam else []:
         marks = {}
@@ -266,7 +264,7 @@ def examination_analysis(mode):
             except (ValueError, TypeError, KeyError):
                 invalid = True
         complete = bool(subjects) and set(marks) == set(subjects) and not invalid
-        total, maximum, pct, grade, result = get_result(list(marks.values()))
+        total, maximum, pct, grade, result = get_result([dict(v,subject=k) for k,v in marks.items()],subjects)
         rows.append(dict(adm=s.get('adm_code',''), name=s.get('student_name',''), sec=s.get('sec',''), marks=marks, total=total, maximum=maximum, pct=pct, grade=grade if complete else '', result=result if complete else 'INCOMPLETE', weak=[k for k,v in marks.items() if v['marks']/v['max_marks'] < .4]))
     counts = {k:sum(r['result']==k for r in rows) for k in ('PASS','FAIL','INCOMPLETE')}
     ranked = sorted([r for r in rows if r['result']=='PASS'], key=lambda r:-r['pct'])

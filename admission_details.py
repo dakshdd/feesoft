@@ -124,12 +124,16 @@ def profile_values(form, old=None):
 
 def state_values(form, role, actor, old=None):
     old = old or {}
-    prior = "Confirmed" if old.get("status") == "Active" else old.get("admission_status")
+    prior = "Confirmed" if old.get("status") == "Active" else (old.get("admission_status") or (old.get("status") if old.get("status") in ("Pending","Rejected") else None))
     wanted = form.get("admission_status") or prior or ("Confirmed" if role=="admin" else "Pending")
     if wanted not in ADMISSION_STATES:
         raise ValueError("Invalid admission status.")
-    if role != "admin" and wanted != "Pending":
-        raise ValueError("Only an administrator can confirm or reject an admission.")
+    if role != "admin":
+        # New applications remain Pending. Existing status may be preserved but
+        # a Clerk must never confirm, reject, or reopen an application.
+        permitted_state = prior or "Pending"
+        if wanted != permitted_state:
+            raise ValueError("Only an administrator can change admission status.")
     if old.get("status")=="Active" and wanted!="Confirmed":
         raise ValueError("Confirmed students cannot be rejected here. Use the existing withdrawal/TC process.")
     return {
@@ -146,7 +150,7 @@ def concession_values(form, category, discount, role, actor, old=None):
     kind=read_text(form,"concession_type",old,80) or "None"
     reason=read_text(form,"concession_reason",old,1000)
     if is_ews(category):
-        return {"concession_type":"EWS","concession_reason":"EWS category exemption","concession_approved_by":actor if role=="admin" else "", "security_deposit":0}
+        return {"concession_type":"EWS","concession_reason":"EWS category exemption","concession_approved_by": (old.get("concession_approved_by") or actor) if role=="admin" else (old.get("concession_approved_by","") if is_ews(old.get("catg","")) else ""), "security_deposit":0}
     if kind == "EWS": kind="None"
     if kind not in TEXT_CHOICES["concession_type"]:
         raise ValueError("Invalid fee concession type.")

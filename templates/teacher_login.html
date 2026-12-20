@@ -18,7 +18,7 @@
         {% endfor %}
         {% endwith %}
 
-        <form method="POST">
+        <form method="POST"><input type="hidden" name="csrf" value="{{ sgn_csrf() }}">
 
             <input type="text" name="username" placeholder="Username" required
                 style="width:90%;padding:10px;margin:10px;"><br>

@@ -28,3 +28,44 @@ def photo_response(collection, adm_code):
     if not doc:
         abort(404)
     return Response(bytes(doc["photo"]), mimetype="image/jpeg", headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+# The caller must first resolve a student in the authorised school/session.
+# Legacy static uploads are now served only through these scoped routes.
+def _legacy_path(student):
+    from pathlib import Path
+    value = str(student.get("photo") or "").replace("\\", "/")
+    if value.startswith("mongodb:") or not value:
+        return None
+    for prefix in ("static/uploads/", "/static/uploads/", "uploads/"):
+        if value.startswith(prefix):
+            value = value[len(prefix):]
+            break
+    if "/" in value or value in (".", "..") or ":" in value:
+        return None
+    root = (Path(__file__).resolve().parent / "static" / "uploads").resolve()
+    path = root / value
+    if path.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp") or path.is_symlink() or not path.is_file():
+        return None
+    return path if path.resolve().parent == root else None
+
+def _unique_school_photo(collection, student):
+    return not collection.database.student_sessions.find_one({"adm_code":student["adm_code"], "school_id":{"$ne":student.get("school_id","SCHOOL001")}},{"_id":1})
+
+def scoped_photo_available(collection, student):
+    if not student or not student.get("photo") or not _unique_school_photo(collection,student):
+        return False
+    return bool(collection.find_one({"_id":student["adm_code"]},{"_id":1}) or _legacy_path(student))
+
+def scoped_photo_response(collection, student, download=False):
+    from flask import send_file
+    if not student or not student.get("photo") or not _unique_school_photo(collection,student):
+        abort(404)
+    doc=collection.find_one({"_id":student["adm_code"]})
+    if doc and doc.get("photo"):
+        response=send_file(BytesIO(bytes(doc["photo"])),mimetype="image/jpeg",as_attachment=download,download_name="student-photo.jpg",max_age=0)
+    else:
+        path=_legacy_path(student)
+        if not path:abort(404)
+        response=send_file(path,as_attachment=download,max_age=0)
+    response.headers.update({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+    return response

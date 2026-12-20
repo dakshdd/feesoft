@@ -174,7 +174,7 @@
         {% endif %}
 
         <form method="POST"
-            action="{% if edit %}{{url_for('homework_bp.homework_edit',id=edit._id)}}{% else %}{{url_for('homework_bp.homework_add')}}{% endif %}">
+            action="{% if edit %}{{url_for('homework_bp.homework_edit',id=edit._id)}}{% else %}{{url_for('homework_bp.homework_add')}}{% endif %}"><input type="hidden" name="csrf" value="{{ sgn_csrf() }}">
 
             <div class="form">
 
@@ -313,10 +313,7 @@
                             ✏️ Edit
                         </a>
 
-                        <a class="btn delete" href="{{url_for('homework_bp.homework_delete',id=h._id)}}"
-                            onclick="return confirm('Delete this homework?')">
-                            🗑️ Delete
-                        </a>
+                        <form method="post" action="{{url_for('homework_bp.homework_delete',id=h._id)}}" style="display:inline" onsubmit="return confirm('Delete this homework?')"><input type="hidden" name="csrf" value="{{sgn_csrf()}}"><button class="btn delete" type="submit">🗑️ Delete</button></form>
 
                     </td>
                 </tr>

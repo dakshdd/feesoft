@@ -6,7 +6,7 @@ import html
 import requests
 from db import master_collection, counters_collection, tran_collection, master_col, get_school
 from pymongo import ReturnDocument
-from student_photo_store import photo_response
+from student_photo_store import photo_response, scoped_photo_response
 
 students_photos = master_col.database["students_photos"]
 from datetime import timezone, timedelta
@@ -284,6 +284,10 @@ from student_photo_store import photo_response
 fee_entry_bp=Blueprint("fee_entry_bp",__name__)
 MONTHS="April May June July August September October November December January February March".split()
 from werkzeug.local import LocalProxy
+# DAKSH SCHOOL WING INTEGRATION
+from school_wing_receipts import allocate as allocate_wing_receipt, receipt_branding
+# DAKSH GROUP PRINT BRANDING
+from school_wing_print import payment_branding
 from flask import g
 
 def active_year():
@@ -424,8 +428,9 @@ boxes.forEach(x=>x.addEventListener('change',updateDue));
 """
 @fee_entry_bp.route("/student-photo/<adm_code>")
 def student_photo(adm_code):
-    if not roster(adm_code):abort(404)
-    return photo_response(db.students_photos,adm_code)
+    student=roster(adm_code)
+    if not student:abort(404)
+    return scoped_photo_response(db.students_photos,student)
 def payment_saved(receipt_no, adm):
     from security_admin import permitted
     if permitted('receipt_bp','print'):
@@ -438,6 +443,16 @@ def receive_payment():
     adm=request.form.get("adm_code","")
     s=roster(adm)
     if not s:abort(404)
+    from parent_payment_lock import payment_lock, PaymentBusy
+    try:
+        with payment_lock(db,s):
+            fresh=roster(adm)
+            if not fresh or fresh['_id']!=s['_id']:abort(409)
+            return receive_payment_locked(adm,fresh)
+    except PaymentBusy as e:
+        return redirect(url_for(".fee_entry",adm_code=adm,error=str(e)))
+
+def receive_payment_locked(adm,s):
     token=request.form.get("token","")
     try:
         if not token:raise ValueError("Missing payment token")
@@ -466,9 +481,14 @@ def receive_payment():
             for k,v in rows[m].items():
                 part=min(left,v);left-=part
                 if part:allocation[m][k]=part;heads[k]=heads.get(k,0)+part
-        seq=counters_collection.find_one_and_update({"_id":"receipt_number"},{"$inc":{"seq":1}},upsert=True,return_document=ReturnDocument.AFTER)["seq"]
+        from payment_guard import conflict
+        blocked=conflict(db,s,allocation)
+        if blocked:raise ValueError(blocked)
+        if mode in ("Online","UPI") and col.find_one({"school_id":s["school_id"],"fee_payments.payment_details.payment_reference":details["payment_reference"]}):
+            raise ValueError("Transaction reference already recorded. Review the existing receipt.")
+        wing=allocate_wing_receipt(db,s,next_receipt)
         payment_now=datetime.now(IST)
-        t={"token":token,"receipt_no":f"REC-{seq:05d}","adm_code":adm,"student_name":s["student_name"],"class":s["class"],"section":s["sec"],"months":selected,"due_breakdown":parts,"payment_details":details,"allocation":allocation,"heads":heads,"labels":labels(s),"paid":paid,"late":late,"due":due,"date":payment_now.replace(tzinfo=None),"date_utc":payment_now.astimezone(timezone.utc),"date_ist":payment_now.isoformat(timespec="seconds"),"mode":mode,"remark":request.form.get("remark","")[:500],"collected_by":session["user"],"is_cancelled":False}
+        t={"token":token,**wing,"adm_code":adm,"student_name":s["student_name"],"class":s["class"],"section":s["sec"],"months":selected,"due_breakdown":parts,"payment_details":details,"allocation":allocation,"heads":heads,"labels":labels(s),"paid":paid,"late":late,"due":due,"date":payment_now.replace(tzinfo=None),"date_utc":payment_now.astimezone(timezone.utc),"date_ist":payment_now.isoformat(timespec="seconds"),"mode":mode,"remark":request.form.get("remark","")[:500],"collected_by":session["user"],"is_cancelled":False}
         version=s.get("fee_version",0)
         filt={**scope(),"_id":s["_id"],"fee_payments.token":{"$ne":token}}
         filt["fee_version"]=version if "fee_version" in s else {"$exists":False}
@@ -486,7 +506,7 @@ def reprint_receipt(receipt_no):
     t=next((t for t in records() if t["receipt_no"]==receipt_no),None)
     if not t:abort(404)
     if t.get("is_cancelled"):return "Receipt cancelled",410
-    return render_template_string(RECEIPT_TEMPLATE,t=t,school=get_school(scope()["school_id"]),year=active_year())
+    return render_template_string(RECEIPT_TEMPLATE,t=t,school=payment_branding(db,scope()["school_id"],t,get_school(scope()["school_id"])),year=active_year())
 
 RECEIPT_TEMPLATE="""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fee Receipt {{t.receipt_no}}</title>
 <style>
@@ -501,12 +521,33 @@ table{margin:4px 0}th,td{padding:2px 5px;line-height:1.15}.summary{max-width:100
 .total{background:white;color:#183047;border:1px solid #174c85;padding:5px;font-size:13px}
 .footer{margin-top:10px}.signature{padding-top:3px}.body p{margin:3px 0;overflow-wrap:anywhere}.actions{display:none}tr{break-inside:avoid}
 }@media screen and (max-width:500px){.receipt{margin:8px}.body{padding:12px}}
-</style></head><body><article class="receipt"><header class="header"><h1>{{school.school_name or school.name or 'School'}}</h1><p>{{school.address or school.school_address or ''}}</p><p>{{school.phone or school.school_phone or ''}} {% if school.email %} | {{school.email}}{% endif %}</p></header><div class="body">
+</style></head><body><article class="receipt"><header class="header">{% if school.logo_data %}<img src="{{school.logo_data}}" alt="School logo" style="display:block;max-width:130px;max-height:66px;object-fit:contain;margin:0 auto 6px">{% endif %}<h1>{{school.school_name or school.name or 'School'}}</h1><p>{{school.address or school.school_address or ''}}</p><p>{{school.phone or school.school_phone or ''}} {% if school.email %} | {{school.email}}{% endif %}</p>{% if school.get("affiliation_no") %}<p>Affiliation / Registration: {{school.affiliation_no}}</p>{% endif %}</header><div class="body">
 <div class="heading"><h2>FEE RECEIPT</h2><strong>Session {{year}}</strong></div>
 <div class="meta"><div><b>Receipt No.</b>{{t.receipt_no}}</div><div><b>Date &amp; Time</b>{{t.date.strftime('%d-%m-%Y %I:%M:%S %p')}}</div><div><b>Student Name</b>{{t.student_name}}</div><div><b>Admission No.</b>{{t.adm_code}}</div><div><b>Class / Section</b>{{t.class}} {{t.section}}</div><div><b>Payment Mode</b>{{t.mode}}</div>{% set pd=t.get('payment_details',{}) %}{% if pd.get('payment_reference') %}<div><b>Transaction Number</b>{{pd.payment_reference}}</div>{% endif %}{% if pd.get('cheque_number') %}<div><b>Cheque Number / Date</b>{{pd.cheque_number}} / {{pd.cheque_date}}</div><div><b>Bank / Branch</b>{{pd.bank_name}}{% if pd.branch_name %} / {{pd.branch_name}}{% endif %}</div>{% endif %}<div><b>Fee Periods</b>{{t.months|join(', ')|replace('Previous Pending','Previous Session Dues')}}</div><div><b>Collected By</b>{{t.collected_by}}</div></div>
 <table><thead><tr><th>Fee Head</th><th>Amount Paid</th></tr></thead><tbody>{% for k,v in t.heads.items() %}<tr><td>{{'Previous Session Dues' if k=='previous_pending' else t.labels.get(k,k)}}</td><td>₹{{'%.2f'|format(v/100)}}</td></tr>{% endfor %}</tbody></table>
 <table class="summary">{% if t.due_breakdown is defined %}<tr><td>Previous Session Dues</td><td>₹{{'%.2f'|format(t.due_breakdown.session/100)}}</td></tr><tr><td>Previous Months Dues</td><td>₹{{'%.2f'|format(t.due_breakdown.previous/100)}}</td></tr><tr><td>Selected Months Fee</td><td>₹{{'%.2f'|format(t.due_breakdown.selected/100)}}</td></tr>{% endif %}<tr><th>Total Payable</th><td>₹{{'%.2f'|format(t.due/100)}}</td></tr><tr><td>Fee Paid</td><td>₹{{'%.2f'|format(t.paid/100)}}</td></tr><tr><td>Remaining Balance</td><td>₹{{'%.2f'|format((t.due-t.paid)/100)}}</td></tr><tr><td>Late Fine</td><td>₹{{'%.2f'|format(t.late/100)}}</td></tr></table>
 <div class="total"><span>TOTAL RECEIVED</span><span>₹{{'%.2f'|format((t.paid+t.late)/100)}}</span></div>{% if t.remark %}<p>Remark: {{t.remark}}</p>{% endif %}<div class="footer"><small>Computer-generated fee receipt</small><span class="signature">Cashier Signature</span></div></div></article><div class="actions"><button onclick="window.print()">Print Receipt</button></div></body></html>"""
+
+def cancel_fee_locked(s,receipt,reason,fail):
+    t=next((t for t in s.get("fee_payments",[]) if t["receipt_no"]==receipt and not t.get("is_cancelled")),None)
+    if not t: return fail("Receipt already cancelled or not found.")
+    try:
+        newbal=balance(ledger(s))+t["paid"]
+        total=cents(s["total_fee"])+cents(s.get("previous_pending_fee"))
+        if not 0<=newbal<=total: raise ValueError("Invalid balance")
+    except (ValueError,ArithmeticError,KeyError):
+        return fail("Ledger mismatch. Cancellation not performed.")
+    query={**scope(),"_id":s["_id"],"fee_version":s.get("fee_version",{"$exists":False}),"fee_payments":{"$elemMatch":{"receipt_no":receipt,"is_cancelled":{"$ne":True}}}}
+    cancel_now=datetime.now(IST)
+    res=col.update_one(query,{"$set":{"fee_payments.$.is_cancelled":True,"fee_payments.$.status":"Cancelled","fee_payments.$.cancelled_by":session["user"],"fee_payments.$.cancelled_at":cancel_now.replace(tzinfo=None),"fee_payments.$.cancelled_at_utc":cancel_now.astimezone(timezone.utc),"fee_payments.$.cancelled_at_ist":cancel_now.isoformat(timespec="seconds"),"fee_payments.$.cancellation_reason":reason,"balance_fee":newbal/100,"paid_fee":(total-newbal)/100},"$inc":{"fee_version":1}})
+    if not res.modified_count: return fail("Ledger changed. Reload and retry.")
+    # Bank settlement is separate from cancelling a school receipt. Reopen
+    # linked Parent orders for reconciliation, preserving the original bank ID.
+    details=t.get("payment_details") or {}
+    identity={"school_id":s["school_id"],"academic_session":s["academic_session"],"student_id":s["_id"]}
+    for collection in (db.parent_payment_orders,db.direct_upi_requests):
+        collection.update_many({**identity,"receipt_no":receipt,"status":"posted"},{"$set":{"status":"needs_review","reconciliation_reason":"school_receipt_cancelled"}})
+    return redirect(url_for(".transaction_cancel_home",success=receipt+" cancelled successfully."))
 
 @fee_entry_bp.route("/transactions", methods=["GET","POST"])
 def transaction_cancel_home():
@@ -521,19 +562,14 @@ def transaction_cancel_home():
         if not reason or len(reason)>500: return fail("Valid cancellation reason required.")
         s=roster(request.form.get("adm_code","").strip())
         if not s: abort(404)
-        t=next((t for t in s.get("fee_payments",[]) if t["receipt_no"]==receipt and not t.get("is_cancelled")),None)
-        if not t: return fail("Receipt already cancelled or not found.")
+        from parent_payment_lock import payment_lock, PaymentBusy
         try:
-            newbal=balance(ledger(s))+t["paid"]
-            total=cents(s["total_fee"])+cents(s.get("previous_pending_fee"))
-            if not 0<=newbal<=total: raise ValueError("Invalid balance")
-        except (ValueError,ArithmeticError,KeyError):
-            return fail("Ledger mismatch. Cancellation not performed.")
-        query={**scope(),"_id":s["_id"],"fee_version":s.get("fee_version",{"$exists":False}),"fee_payments":{"$elemMatch":{"receipt_no":receipt,"is_cancelled":{"$ne":True}}}}
-        cancel_now=datetime.now(IST)
-        res=col.update_one(query,{"$set":{"fee_payments.$.is_cancelled":True,"fee_payments.$.status":"Cancelled","fee_payments.$.cancelled_by":session["user"],"fee_payments.$.cancelled_at":cancel_now.replace(tzinfo=None),"fee_payments.$.cancelled_at_utc":cancel_now.astimezone(timezone.utc),"fee_payments.$.cancelled_at_ist":cancel_now.isoformat(timespec="seconds"),"fee_payments.$.cancellation_reason":reason,"balance_fee":newbal/100,"paid_fee":(total-newbal)/100},"$inc":{"fee_version":1}})
-        if not res.modified_count: return fail("Ledger changed. Reload and retry.")
-        return redirect(url_for(".transaction_cancel_home",success=receipt+" cancelled successfully."))
+            with payment_lock(db,s):
+                fresh=roster(s["adm_code"])
+                if not fresh or fresh["_id"]!=s["_id"]:return fail("Student record changed. Reload.")
+                return cancel_fee_locked(fresh,receipt,reason,fail)
+        except PaymentBusy as exc:
+            return fail(str(exc))
     rows=records()
     for t in rows:
         pd=t.get("payment_details") or {}
@@ -568,7 +604,7 @@ document.getElementById('cancelForm').addEventListener('submit',function(e){if(!
 def report(title,rows,cancel=False):
     keys={k:t["labels"].get(k,k) for t in rows for k in t["heads"]}
     active=[t for t in rows if not t.get("is_cancelled")]
-    return page("""<h2>{{title}} — {{year}}</h2><table><tr><th>Receipt</th><th>Student</th><th>Months</th>{% for k,n in keys.items() %}<th>{{n}}</th>{% endfor %}<th>Fine</th><th>Received</th><th>Status</th><th>Action</th></tr>{% for t in rows %}<tr><td>{{t.receipt_no}}</td><td>{{t.adm_code}} {{t.student_name}}</td><td>{{t.months|join(', ')}}</td>{% for k in keys %}<td>{{t.heads.get(k,0)/100}}</td>{% endfor %}<td>{{t.late/100}}</td><td>{{(t.paid+t.late)/100}}</td><td>{{'Cancelled' if t.is_cancelled else 'Active'}}</td><td>{% if not t.is_cancelled %}<a href="{{url_for('fee_entry_bp.reprint_receipt',receipt_no=t.receipt_no)}}">Print</a>{% if cancel %}<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="adm_code" value="{{t.adm_code}}"><input type="hidden" name="receipt_no" value="{{t.receipt_no}}"><input name="reason" required placeholder="Reason"><button>Cancel</button></form>{% endif %}{% endif %}</td></tr>{% endfor %}</table><p>Net received ₹{{total/100}}</p>""",title=title,year=active_year(),rows=rows,keys=keys,total=sum(t["paid"]+t["late"] for t in active),cancel=cancel,csrf=csrf())
+    return page("""<h2>{{title}} — {{year}}</h2><table><tr><th>Receipt</th><th>Student</th><th>Months</th>{% for k,n in keys.items() %}<th>{{n}}</th>{% endfor %}<th>Fine</th><th>Received</th><th>Status</th><th>Action</th></tr>{% for t in rows %}<tr><td>{{t.receipt_no}}</td><td>{{t.adm_code}} {{t.student_name}}</td><td>{{t.months|join(', ')}}</td>{% for k in keys %}<td>{{t.heads.get(k,0)/100}}</td>{% endfor %}<td>{{t.late/100}}</td><td>{{(t.paid+t.late)/100}}</td><td>{{'Cancelled' if t.is_cancelled else 'Active'}}</td><td>{% if not t.is_cancelled %}{% if module_allowed('receipt_bp','print') %}<a href="{{url_for('fee_entry_bp.reprint_receipt',receipt_no=t.receipt_no)}}">Print</a>{% endif %}{% if cancel %}<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="adm_code" value="{{t.adm_code}}"><input type="hidden" name="receipt_no" value="{{t.receipt_no}}"><input name="reason" required placeholder="Reason"><button>Cancel</button></form>{% endif %}{% endif %}</td></tr>{% endfor %}</table><p>Net received ₹{{total/100}}</p>""",title=title,year=active_year(),rows=rows,keys=keys,total=sum(t["paid"]+t["late"] for t in active),cancel=cancel,csrf=csrf())
 
 @fee_entry_bp.route("/home")
 def fee_home(): return redirect(url_for(".fee_entry"))

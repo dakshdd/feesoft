@@ -4,11 +4,62 @@ from datetime import datetime, timedelta, timezone, date
 from flask import Blueprint, request, jsonify, abort
 from werkzeug.security import check_password_hash
 from db import users_collection, master_collection, get_school
+from pymongo.errors import PyMongoError
+from werkzeug.exceptions import HTTPException
 
 mobile_staff_bp = Blueprint('mobile_staff', __name__, url_prefix='/api/mobile/staff')
 IST = timezone(timedelta(hours=5, minutes=30))
 
 def db(): return master_collection.database
+
+# Mobile modules map to existing database grants. Ordinary Admin receives only
+# explicit authorised read modules; the existing owner keeps all operations.
+# Never map a read-only web grant to unrestricted mobile writes.
+ADMIN_MODULES={
+    'daily':'dailyreport_bp','monthly':'dailyreport_bp','defaulters':'defaulter_bp',
+    'ledger':'studledg_bp','students':'student_crud_bp','attendance':'attendance_bp',
+    'staff':'attendance_bp','report':'report_card_bp','result':'report_card_bp',
+    'merit':'report_card_bp','homework':'homework_bp','notice':'school_communication',
+    'circular':'school_communication','chat':'school_communication','transport':'transport_bp'
+}
+TEACHER_MODULES=('students','attendance','attendance_report','marks','report','homework','notice','circular','chat')
+
+def module_access(p):
+    from security_admin import allowed as grant, is_super
+    role=p['role'];sid=p['school_id'];username=p['username']
+    def has(key,action='view'):return bool(grant(role,sid,username,key,action))
+    out={}
+    if role=='admin':
+        owner=is_super(role,username)
+        for name,key in ADMIN_MODULES.items():
+            if has(key):
+                # Only owner previously had Admin mobile write access.
+                out[name]={'view':True,'add':bool(owner and name in ('notice','circular','chat')),'edit':False,'delete':False}
+    else:
+        for name in TEACHER_MODULES:
+            if has(name):
+                actions={'view':True,'add':False,'edit':False,'delete':False}
+                if name in ('attendance','marks'):
+                    actions['add']=actions['edit']=has(name,'add') and has(name,'edit')
+                elif name=='homework':
+                    for action in ('add','edit','delete'):actions[action]=has(name,action)
+                elif name=='chat':actions['add']=has(name,'add')
+                out[name]=actions
+    return out
+
+def public_profile(p):
+    return dict(p)
+
+@mobile_staff_bp.errorhandler(HTTPException)
+def mobile_error(error):
+    messages={400:'Invalid input. Check the selected values.',401:'Session expired. Please sign in again.',
+              403:'Permission not granted. Contact school administrator.',404:'Record not found.',
+              409:'School session is unavailable or changed. Refresh and sign in again.'}
+    return jsonify(success=False,message=messages.get(error.code,'Request failed')),error.code
+
+@mobile_staff_bp.errorhandler(PyMongoError)
+def mobile_db_error(error):
+    return jsonify(success=False,message='Database temporarily unavailable. Please retry.'),503
 
 def profile(u):
     school = u.get('school_id') or 'SCHOOL001'
@@ -24,15 +75,15 @@ def digest(t): return hashlib.sha256(t.encode()).hexdigest()
 
 def auth():
     h=request.headers.get('Authorization','')
-    if not h.startswith('Bearer '): abort(401)
+    if not h.startswith('Bearer ') or len(h)>4096:abort(401)
     key=digest(h[7:]); s=db().mobile_staff_sessions.find_one({'_id':key,'expires':{'$gt':datetime.now(timezone.utc)}})
-    if not s: abort(401)
+    if not s:abort(401)
     u=users_collection.find_one({'_id':s['user_id']})
     from security_admin import account_version
-    if not valid(u) or u['role']!=s['role'] or account_version(u)!=s['password_version']: abort(401)
-    p=profile(u); p['username']=u['username'];
-    from security_admin import is_super
-    if p['role']=='admin' and not is_super(p['role'],p['username']): abort(403)
+    if not valid(u) or u['role']!=s['role'] or account_version(u)!=s['password_version']:abort(401)
+    p=profile(u);p['username']=u['username']
+    if s.get('school_id') and s['school_id']!=p['school_id']:abort(401)
+    p['permissions']=module_access(p)
     return p,key
 
 @mobile_staff_bp.after_request
@@ -53,12 +104,13 @@ def login():
     matches=list(users_collection.find({'username':{'$regex':'^'+re.escape(username.strip())+'$','$options':'i'},'role':role}).limit(2))
     u=matches[0] if len(matches)==1 else None
     if not valid(u) or not check_password_hash(u.get('password_hash',''),password): return jsonify(success=False,message='Invalid login'),401
-    from security_admin import is_super, account_version, record_login
-    if role=='admin' and not is_super(role,u['username']): abort(403)
-    p=profile(u); token=secrets.token_urlsafe(32)
-    db().mobile_staff_sessions.insert_one({'_id':digest(token),'user_id':u['_id'],'role':role,'password_version':account_version(u),'expires':now+timedelta(hours=8)})
+    from security_admin import account_version, record_login
+    p=profile(u);p['username']=u['username'];p['permissions']=module_access(p)
+    token=secrets.token_urlsafe(32)
+    expires=now+(timedelta(days=30) if d.get('remember_me') is True else timedelta(hours=8))
+    db().mobile_staff_sessions.insert_one({'_id':digest(token),'user_id':u['_id'],'role':role,'school_id':p['school_id'],'password_version':account_version(u),'expires':expires})
     record_login(u)
-    return jsonify(success=True,token=token,profile=p)
+    return jsonify(success=True,token=token,profile=public_profile(p),expires_at=expires.isoformat())
 
 @mobile_staff_bp.post('/logout')
 def logout():
@@ -66,26 +118,29 @@ def logout():
 
 @mobile_staff_bp.get('/dashboard')
 def dashboard():
-    p,_=auth(); q={k:p[k] for k in ('school_id','academic_session')}; q['status']='Active'
-    if p['role']=='teacher': q.update({'class':p['class_id'],'sec':p['section']})
-    students=list(db().student_sessions.find(q,{'adm_code':1,'student_name':1,'class':1,'sec':1,'fee_payments':1 if p['role']=='admin' else 0} if p['role']=='admin' else {'adm_code':1,'student_name':1,'class':1,'sec':1}))
-    out={'profile':p,'total_students':len(students)}
-    if p['role']=='admin':
+    p,_=auth();q={k:p[k] for k in ('school_id','academic_session')};q['status']='Active'
+    if p['role']=='teacher':q.update({'class':p['class_id'],'sec':p['section']})
+    access=p['permissions']
+    student_view='students' in access
+    daily='daily' in access
+    projection={'adm_code':1,'student_name':1,'class':1,'sec':1}
+    if daily:projection['fee_payments']=1
+    students=list(db().student_sessions.find(q,projection)) if student_view or daily else []
+    out={'profile':public_profile(p),'permissions':access,'total_students':len(students) if student_view else 0,
+         'students':[{k:str(s.get(k,'')) for k in ('adm_code','student_name','class','sec')} for s in students] if student_view else []}
+    if daily:
         day=request.args.get('date',datetime.now(IST).date().isoformat())
-        try: date.fromisoformat(day)
-        except ValueError: abort(400)
-        modes=dict.fromkeys(['Cash','Online','Cheque','UPI'],0); rows=[]
-        for s in students:
-            for t in s.get('fee_payments',[]):
-                if t.get('is_cancelled') or str(t.get('status','')).lower() in ('cancelled','canceled','void','reversed'): continue
+        try:date.fromisoformat(day)
+        except ValueError:abort(400)
+        modes=dict.fromkeys(['Cash','Online','Cheque','UPI'],0);rows=[]
+        for student in students:
+            for t in student.get('fee_payments',[]):
+                if t.get('is_cancelled') or str(t.get('status','')).lower() in ('cancelled','canceled','void','reversed'):continue
                 dt=t.get('date')
-                if not isinstance(dt,datetime) or dt.date().isoformat()!=day: continue
-                amount=t['paid']+t['late']; mode=t.get('mode','Other'); modes[mode]=modes.get(mode,0)+amount
-                rows.append(dict(receipt=t.get('receipt_no',''),student=s.get('student_name',''),mode=mode,amount=amount/100))
-        out.update(date=day, collection={k:v/100 for k,v in modes.items()}, total=sum(modes.values())/100, receipts=rows)
-    from security_admin import allowed as grant
-    if p['role']=='teacher' and not grant(p['role'],p['school_id'],p['username'],'students'): students=[]; out['total_students']=0
-    out['students']=[{k:str(s.get(k,'')) for k in ('adm_code','student_name','class','sec')} for s in students]
+                if not isinstance(dt,datetime) or dt.date().isoformat()!=day:continue
+                amount=t['paid']+t['late'];mode=t.get('mode','Other');modes[mode]=modes.get(mode,0)+amount
+                rows.append(dict(receipt=t.get('receipt_no',''),student=student.get('student_name',''),mode=mode,amount=amount/100))
+        out.update(date=day,collection={k:v/100 for k,v in modes.items()},total=sum(modes.values())/100,receipts=rows)
     return jsonify(success=True,**out)
 
 @mobile_staff_bp.route('/module/<name>', methods=['GET','POST'])
@@ -94,19 +149,18 @@ def module(name):
     from fee_entry import ledger, MONTHS
     import math
     p,_=auth(); admin=p['role']=='admin'
-    common={'students','report','homework','notice','circular','chat'}
-    allowed=common | ({'monthly','defaulters','ledger','attendance','staff','result','merit','transport'} if admin else {'attendance','attendance_report','marks'})
-    if name not in allowed: abort(403)
-    from security_admin import allowed as grant
+    access=p['permissions'].get(name,{})
+    # "daily" is delivered by dashboard, never a generic module endpoint.
+    if name=='daily' or not access.get('view'):abort(403)
     def check(action='view'):
-        if not grant(p['role'],p['school_id'],p['username'],name,action): abort(403)
-    check()
-    if request.method=='POST' and not admin:
-        payload=request.get_json(silent=True) or {}
-        if not isinstance(payload,dict): abort(400)
-        if name in ('attendance','marks'): check('add'); check('edit')
-        elif name=='homework': check('delete' if payload.get('action')=='delete' else 'edit' if payload.get('id') else 'add')
-        elif name=='chat': check('add')
+        if not access.get(action):abort(403)
+    if request.method=='POST':
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict):abort(400)
+        if name in ('attendance','marks') and not admin:check('add');check('edit')
+        elif name=='homework' and not admin:check('delete' if payload.get('action')=='delete' else 'edit' if payload.get('id') else 'add')
+        elif name=='chat' or (admin and name in ('notice','circular')):check('add')
+        else:abort(403)
     if name in ('result','merit'): from report_card import get_result
     if name=='transport': from transport import schedule
     scope={k:p[k] for k in ('school_id','academic_session')}; q=dict(scope,status='Active')
@@ -126,6 +180,9 @@ def module(name):
     except ValueError: abort(400)
     if month not in MONTHS: abort(400)
     exams_config,subjects_config=config(scope,cls)
+    if request.method=='GET':
+        if name in ('report','result','merit','marks') and exam not in exams_config:exam=exams_config[0] if exams_config else ''
+        if name in ('marks','homework') and subject not in subjects_config:subject=subjects_config[0] if subjects_config else ''
     maximum_config=configured_maximum(scope,cls,exam,subject)
     rows=[]
     def add(title,detail,**extra): rows.append(dict(title=str(title),detail=str(detail),**extra))
@@ -133,6 +190,13 @@ def module(name):
     def require_student():
         if not student:abort(404)
         return student
+    needs_student=name in ('ledger','report','chat','marks') or (name=='attendance' and not admin)
+    roster_items=[dict(admission=a,name=who(s)) for a,s in roster.items()] if needs_student or name=='students' else []
+    def result():
+        return jsonify(success=True,rows=rows,exams=exams_config,subjects=subjects_config,maximum=maximum_config,
+                       selected_exam=exam,selected_subject=subject,students=roster_items,permissions=access)
+    if request.method=='GET' and needs_student and not adm:return result()
+    if request.method=='GET' and needs_student and adm and not student:abort(404)
     if request.method=='POST':
         if name=='attendance' and not admin:
             s=require_student(); status=val('status')
@@ -186,7 +250,7 @@ def module(name):
             else:
                 for m in MONTHS:totals[m][1]+=sum(r[m].values())
                 for t in s.get('fee_payments',[]):
-                    if not t.get('is_cancelled'):
+                    if not t.get('is_cancelled') and str(t.get('status','')).lower() not in ('cancelled','canceled','void','reversed'):
                         for m,h in t['allocation'].items():
                             if m in totals:totals[m][0]+=sum(h.values())
         if name=='monthly':
@@ -207,16 +271,24 @@ def module(name):
         if exam:mq['exam']=exam
         if name=='marks' and subject:mq['subject']=subject
         docs=list(db().marks.find(mq)); exams=sorted({r['exam'] for r in docs if r.get('exam')})
-        if name in ('result','merit') and not exam:return jsonify(success=True,rows=[],exams=exams,students=[dict(admission=a,name=who(s)) for a,s in roster.items()])
-        ranked=[]; subjects={r.get('subject') for r in docs}
+        if name in ('result','merit') and not exam:return result()
+        ranked=[]; subject_cache={}
         for s in students:
             marks=[r for r in docs if r['adm_code']==s['adm_code']]
             if name=='marks':add(who(s),', '.join(f"{r['exam']} {r['subject']}: {r['marks']}/{r['max_marks']}" for r in marks) or 'Not entered',admission=str(s['adm_code']));continue
             if name=='report':
                 for r in marks:add(f"{r['exam']} | {r['subject']}",f"{r['marks']}/{r['max_marks']}")
+                from exam_result_policy import calculate,expected_subjects
+                total,maximum,pct,grade,result=calculate(marks,expected_subjects(db(),scope,s.get('class')))
+                add('Final Result',f'{result} | {total}/{maximum}' + (f' | {pct}% | {grade}' if result!='INCOMPLETE' else ''))
                 continue
-            complete=bool(subjects) and len(marks)==len(subjects) and {r.get('subject') for r in marks}==subjects
-            total,maximum,pct,grade,result=get_result(marks); ranked.append((pct,who(s),f'{total}/{maximum} | {pct}% | {grade} | {result}' if complete else 'Incomplete',complete and result=='PASS'))
+            student_class=str(s.get('class',''))
+            if student_class not in subject_cache:
+                from exam_result_policy import expected_subjects
+                subject_cache[student_class]=expected_subjects(db(),scope,student_class)
+            total,maximum,pct,grade,result=get_result(marks,subject_cache[student_class])
+            complete=result!='INCOMPLETE'
+            ranked.append((pct,who(s),f'{total}/{maximum} | {pct}% | {grade} | {result}' if complete else 'Incomplete',result=='PASS'))
         for pct,title,detail,passed in sorted(ranked,reverse=True):
             if name!='merit' or passed:add(title,detail)
     elif name=='homework':
@@ -234,4 +306,4 @@ def module(name):
         for s in students:
             a=schedule(s)[month]
             if a['stand'] not in ('','NIL',None):add(who(s),f"Bus {a['bus']} | {a['stand']} | ₹{a['rate']*a['percent']/100:.2f}")
-    return jsonify(success=True,rows=rows,exams=exams_config,subjects=subjects_config,maximum=maximum_config,students=[dict(admission=a,name=who(s)) for a,s in roster.items()])
+    return result()

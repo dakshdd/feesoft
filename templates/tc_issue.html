@@ -83,6 +83,14 @@
             margin-bottom: 12px;
         }
 
+        .school-header {text-align:center;margin-bottom:20px}
+        .school-header img {max-width:130px;max-height:75px;object-fit:contain}
+        .school-header h2 {margin:7px 0}
+        .school-header p {margin:4px 0}
+        .tab {display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+        .note {padding:12px;background:#fff3cd;border-radius:6px;margin:12px 0}
+        input[type=checkbox] {width:auto;margin:0 8px 0 0}
+        .details p {margin:4px 0;overflow-wrap:anywhere}
         @media print {
             body {
                 background: white;
@@ -105,161 +113,65 @@
     </style>
 </head>
 
-<body>
-    <div class="box">
-
-        <div class="no-print">
-            <h2>Transfer Certificate – TC Issue</h2>
-
-            {% with messages = get_flashed_messages(with_categories=true) %}
-            {% for category, message in messages %}
-            <div class="msg">{{ message }}</div>
-            {% endfor %}
-            {% endwith %}
-        </div>
-
-        {% if mode == "search" %}
-
-        <form method="GET" action="{{ url_for('tc_issue_bp.tc_home') }}">
-            <label>Search Student (Admission No. / Name)</label>
-            <input type="text" name="q" value="{{ q }}" placeholder="Enter admission number or student name" required>
-            <button type="submit">Search</button>
-        </form>
-
-        {% if q %}
-        <h3>Search Results</h3>
-        {% if students %}
-        <table>
-            <tr>
-                <th>Admission No.</th>
-                <th>Student Name</th>
-                <th>Class</th>
-                <th>Section</th>
-                <th>Action</th>
-            </tr>
-            {% for s in students %}
-            <tr>
-                <td>{{ s.adm_code }}</td>
-                <td>{{ s.student_name }}</td>
-                <td>{{ s.get('class', '') }}</td>
-                <td>{{ s.get('sec', '') }}</td>
-                <td>
-                    <a class="btn" href="{{ url_for('tc_issue_bp.tc_preview', adm_code=s.adm_code) }}">
-                        Issue TC
-                    </a>
-                </td>
-            </tr>
-            {% endfor %}
-        </table>
-        {% else %}
-        <p>No active student found.</p>
-        {% endif %}
-        {% endif %}
-
-        {% elif mode == "preview" %}
-
-        <h3>Student Details</h3>
-        <table>
-            <tr>
-                <th>Admission No.</th>
-                <td>{{ student.adm_code }}</td>
-            </tr>
-            <tr>
-                <th>Name</th>
-                <td>{{ student.student_name }}</td>
-            </tr>
-            <tr>
-                <th>Father's Name</th>
-                <td>{{ student.father_name }}</td>
-            </tr>
-            <tr>
-                <th>Mother's Name</th>
-                <td>{{ student.mother_name }}</td>
-            </tr>
-            <tr>
-                <th>Class</th>
-                <td>{{ student.get('class', '') }}</td>
-            </tr>
-            <tr>
-                <th>Section</th>
-                <td>{{ student.get('sec', '') }}</td>
-            </tr>
-            <tr>
-                <th>Date of Admission</th>
-                <td>{{ student.doa }}</td>
-            </tr>
-        </table>
-
-        <h3>TC Information</h3>
-        <form method="POST" action="{{ url_for('tc_issue_bp.issue_tc', adm_code=student.adm_code) }}">
-
-            <label>TC Issue Date</label>
-            <input type="date" name="issue_date" value="{{ today }}" required>
-
-            <label>Leaving Date</label>
-            <input type="date" name="leaving_date" required>
-
-            <label>Reason for Leaving</label>
-            <textarea name="reason" required></textarea>
-
-            <label>Conduct</label>
-            <input type="text" name="conduct" value="Good">
-
-            <label>Result</label>
-            <input type="text" name="result">
-
-            <label>Remarks</label>
-            <textarea name="remarks"></textarea>
-
-            <button type="submit" class="danger"
-                onclick="return confirm('Issue TC and move this student record to TC collection?')">
-                Confirm & Issue TC
-            </button>
-
-            <a class="btn" href="{{ url_for('tc_issue_bp.tc_home') }}">Cancel</a>
-        </form>
-
-        {% elif mode == "issued" %}
-
-        <div class="tc">
-            <h2>{{ school.school_name }}</h2>
-            <p style="text-align:center">{{ school.address }}</p>
-            <h3>TRANSFER CERTIFICATE</h3>
-
-            <p><b>TC Number:</b> {{ student.tc_number }}</p>
-
-            <div class="details">
-                <p><b>Admission No.:</b> {{ student.adm_code }}</p>
-                <p><b>Student Name:</b> {{ student.student_name }}</p>
-                <p><b>Father's Name:</b> {{ student.father_name }}</p>
-                <p><b>Mother's Name:</b> {{ student.mother_name }}</p>
-                <p><b>Date of Birth:</b> {{ student.dob or student.date_of_birth or '' }}</p>
-                <p><b>Date of Admission:</b> {{ student.doa }}</p>
-                <p><b>Class:</b> {{ student.get('class', '') }}</p>
-                <p><b>Section:</b> {{ student.get('sec', '') }}</p>
-                <p><b>TC Issue Date:</b> {{ student.tc_issue_date }}</p>
-                <p><b>Leaving Date:</b> {{ student.leaving_date }}</p>
-            </div>
-
-            <p><b>Reason for Leaving:</b> {{ student.tc_reason }}</p>
-            <p><b>Conduct:</b> {{ student.conduct }}</p>
-            <p><b>Result:</b> {{ student.result }}</p>
-            <p><b>Remarks:</b> {{ student.remarks }}</p>
-
-            <br><br>
-            <div style="display:flex;justify-content:space-between">
-                <span>Class Teacher</span>
-                <span>Principal Signature</span>
-            </div>
-        </div>
-
-        <div class="no-print" style="margin-top:20px">
-            <button onclick="window.print()">Print TC</button>
-            <a class="btn" href="{{ url_for('tc_issue_bp.tc_home') }}">Back to Search</a>
-        </div>
-
-        {% endif %}
-    </div>
-</body>
-
-</html>
+<body><div class="box">
+{% macro header(school) %}<div class="school-header">
+{% if school.logo_data %}<img src="{{school.logo_data}}" alt="School logo">{% endif %}
+<h2>{{school.school_name}}</h2><p>{{school.address}}</p>
+{% if school.phone or school.email %}<p>{{school.phone}}{% if school.phone and school.email %} · {% endif %}{{school.email}}</p>{% endif %}
+{% if school.affiliation_no %}<p>Affiliation No.: {{school.affiliation_no}}</p>{% endif %}
+</div>{% endmacro %}
+<div class="no-print"><h2>Transfer Certificate</h2>
+{% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<p class="msg">{{message}}</p>{% endfor %}{% endwith %}
+</div>
+{% if mode == 'search' %}
+<p>Active academic session: {{academic_session}}</p>
+<div class="tab"><a class="btn" href="{{url_for('tc_issue_bp.tc_home',tab='active')}}">Search Student</a>
+<a class="btn" href="{{url_for('tc_issue_bp.tc_home',tab='issued')}}">Issued TC / Reprint</a></div>
+<div class="note">Certificate issuance does not withdraw a student, close the fee account or delete records. Student status remains unchanged.</div>
+<form method="GET" action="{{url_for('tc_issue_bp.tc_home')}}">
+<input type="hidden" name="tab" value="{{tab}}">
+<label>Admission number / student name{% if tab=='issued' %} / TC number{% endif %}</label>
+<input name="q" value="{{q}}" maxlength="100" placeholder="Search student"><button>Search</button></form>
+{% if q or tab=='issued' %}
+{% if students %}<table><thead><tr><th>Admission No.</th><th>Student</th><th>Class</th><th>Session</th><th>Action</th></tr></thead><tbody>
+{% for s in students %}{% set tc=s.get('issued_transfer_certificate') %}
+{% set who=tc.student if tc else s %}
+<tr><td>{{who.adm_code}}</td><td>{{who.student_name}}</td><td>{{who.get('class','')}} / {{who.get('sec','')}}</td><td>{{s.academic_session}}</td><td>
+{% if tc %}<a class="btn" href="{{url_for('tc_issue_bp.reprint_tc',year=s.academic_session,adm_code=s.adm_code)}}">Reprint {{tc.tc_number}}</a>
+{% else %}<a class="btn" href="{{url_for('tc_issue_bp.tc_preview',adm_code=s.adm_code)}}">Preview TC</a>{% endif %}</td></tr>
+{% endfor %}</tbody></table>{% else %}<p>No matching records found.</p>{% endif %}
+{% endif %}
+{% elif mode == 'preview' %}
+{{header(school)}}<h3>TC Preview — {{academic_session}}</h3>
+<table><tr><th>Admission No.</th><td>{{student.adm_code}}</td></tr>
+<tr><th>Student Name</th><td>{{student.student_name}}</td></tr><tr><th>Father's Name</th><td>{{student.father_name}}</td></tr>
+<tr><th>Mother's Name</th><td>{{student.mother_name}}</td></tr><tr><th>Class / Section</th><td>{{student.get('class')}} / {{student.sec}}</td></tr>
+<tr><th>Date of Admission</th><td>{{student.doa}}</td></tr></table>
+{% if can_issue %}
+<form method="POST" action="{{url_for('tc_issue_bp.issue_tc',adm_code=student.adm_code)}}">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="fingerprint" value="{{fingerprint}}">
+<label>TC Issue Date</label><input type="date" name="issue_date" value="{{today}}" max="{{today}}" required>
+<label>Leaving Date</label><input type="date" name="leaving_date" required>
+<label>Reason for Leaving</label><textarea name="reason" maxlength="1000" required></textarea>
+<label>Conduct</label><input name="conduct" maxlength="1000" value="Good">
+<label>Result</label><input name="result" maxlength="1000">
+<label>Remarks</label><textarea name="remarks" maxlength="1000"></textarea>
+<div class="note"><label><input type="checkbox" name="confirm" value="yes" required> I confirm this saves the certificate only. The student's active status and fee account remain unchanged.</label></div>
+<button>Confirm &amp; Issue TC</button> <a class="btn" href="{{url_for('tc_issue_bp.tc_home')}}">Cancel</a>
+</form>
+{% else %}<p>Only Super Admin can issue a certificate.</p><a class="btn" href="{{url_for('tc_issue_bp.tc_home')}}">Back</a>{% endif %}
+{% elif mode == 'issued' %}
+<div class="tc">{{header(school)}}<h3>TRANSFER CERTIFICATE</h3>
+<p><b>TC Number:</b> {{cert.tc_number}} &nbsp; <b>Session:</b> {{cert.academic_session}}</p>
+<div class="details">
+<p><b>Admission No.:</b> {{student.adm_code}}</p><p><b>Student Name:</b> {{student.student_name}}</p>
+<p><b>Father's Name:</b> {{student.father_name}}</p><p><b>Mother's Name:</b> {{student.mother_name}}</p>
+<p><b>Date of Birth:</b> {{student.dob}}</p><p><b>Date of Admission:</b> {{student.doa}}</p>
+<p><b>Class:</b> {{student.get('class','')}}</p><p><b>Section:</b> {{student.sec}}</p>
+<p><b>TC Issue Date:</b> {{cert.issue_date}}</p><p><b>Leaving Date:</b> {{cert.leaving_date}}</p>
+</div><p><b>Reason for Leaving:</b> {{cert.reason}}</p><p><b>Conduct:</b> {{cert.conduct}}</p>
+<p><b>Result:</b> {{cert.result}}</p><p><b>Remarks:</b> {{cert.remarks}}</p>
+<br><br><div style="display:flex;justify-content:space-between"><span>Class Teacher</span><span>Principal Signature</span></div>
+</div><div class="no-print" style="margin-top:20px"><button onclick="window.print()">Print TC</button>
+<a class="btn" href="{{url_for('tc_issue_bp.tc_home',tab='issued')}}">Issued TC List</a></div>
+{% endif %}</div></body></html>

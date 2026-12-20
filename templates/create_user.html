@@ -113,7 +113,7 @@
     <div class="msg success">{{ success }}</div>
     {% endif %}
 
-    <form method="POST" autocomplete="off">
+    <form method="POST" autocomplete="off"><input type="hidden" name="csrf" value="{{ sgn_csrf() }}">
 
         <label>Username</label>
         <input type="text" name="username" placeholder="Enter username" required>

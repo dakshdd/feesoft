@@ -13,7 +13,7 @@ def amounts(student, month):
     rows = ledger(student)
     due = {m: sum(rows[m].values()) / 100 for m in MONTHS}
     current = due[month]
-    previous = round(sum(due[m] for m in MONTHS[:MONTHS.index(month)]), 2)
+    previous = round(sum(rows.get("Previous Pending", {}).values()) / 100 + sum(due[m] for m in MONTHS[:MONTHS.index(month)]), 2)
     paid = any(not t.get("is_cancelled") and sum(t.get("allocation", {}).get(month, {}).values()) > 0 for t in student.get("fee_payments", []))
     return current, previous, round(current+previous, 2), 'Paid' if current <= 0 else 'Partial' if paid else 'Unpaid'
 
@@ -24,7 +24,7 @@ def row_for(s, month):
 
 def message(r, month):
     link=os.getenv('PARENT_PORTAL_URL','').strip()
-    return (f"Dear Parent,\nFee reminder ({active_year()}) for {r['name']} (Class {r['cls']}-{r['sec']}).\n{month} pending fee: Rs. {r['current']:.2f}\nPrevious pending fee: Rs. {r['previous']:.2f}\nTotal outstanding through {month}: Rs. {r['total']:.2f}\nKindly deposit the pending fee.\n" + (f'Parent Portal: {link}\n' if link else '') + 'School Administration')
+    return (f"Dear Parent,\nFee reminder ({active_year()}) for {r['name']} (Class {r['cls']}-{r['sec']}).\n{month} pending fee: Rs. {r['current']:.2f}\nPrevious pending fee (including prior session): Rs. {r['previous']:.2f}\nTotal outstanding through {month}: Rs. {r['total']:.2f}\nKindly deposit the pending fee.\n" + (f'Parent Portal: {link}\n' if link else '') + 'School Administration')
 
 @fee_reminder_bp.before_request
 def protect():

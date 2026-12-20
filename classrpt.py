@@ -166,10 +166,13 @@ def _transport_rows(students, month):
 
 @classrpt_bp.route("/", methods=["GET", "POST"])
 def class_report():
-    # This is an Admin Utils menu; the main app's security guard also checks
-    # the existing classrpt_bp view permission for non-super-admin accounts.
-    if not session.get("user") or session.get("role") != "admin":
+    # Accounts report: Admin and individually authorised Clerk accounts.
+    role=session.get("role")
+    if not session.get("user") or role not in ("admin","clerk"):
         abort(403)
+    if role=="clerk":
+        from security_admin import require
+        require("classrpt_bp")
 
     ctx = dict(year="", classes=[], sections=[], selected_class="", selected_sec="",
                class_sections={}, months=MONTHS, month="April", action="", counts=[],
@@ -328,7 +331,7 @@ th{background:#174c85;color:white;font-size:12px}tbody tr:nth-child(even){backgr
 <section class="panel">
 <div class="heading"><div><h2>{{ action }}</h2>
 <p class="session">Academic Session: {{ year }}{% if action != COUNT %} · {{ selected_class or 'All Classes' }} / {{ selected_sec or 'All Sections' }}{% endif %}{% if action == TRANSPORT %} · {{ month }}{% endif %}</p></div>
-<button class="print no-print" type="button" onclick="window.print()">Print Report</button></div>
+{% if session.get('role') != 'clerk' or module_allowed('classrpt_bp','print') %}<button class="print no-print" type="button" onclick="window.print()">Print Report</button>{% endif %}</div>
 {% if action == COUNT %}
 <div class="summary">
 <div class="metric"><span>Total Students</span><strong>{{ grand_total }}</strong></div>

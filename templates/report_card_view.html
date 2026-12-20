@@ -147,9 +147,9 @@
     <div class="card">
 
         <div class="school">
-            <h1>{{ school_name|default("MODERN ERA SCHOOL") }}</h1>
-            {% if school_address %}<p>{{ school_address }}</p>{% endif %}
-            {% if school_phone %}<p>📞 {{ school_phone }}</p>{% endif %}
+            <!-- DAKSH GROUP PRINT BRANDING -->{% set school = school_brand %}{% if school.logo_data %}<img src="{{school.logo_data}}" alt="School logo" style="display:block;max-width:130px;max-height:66px;object-fit:contain;margin:0 auto 6px">{% endif %}<h1>{{school.school_name or school.name or "School"}}</h1>
+            {% if school.address or school.school_address %}<p>{{school.address or school.school_address}}</p>{% endif %}
+            {% if school.phone or school.email %}<p>{{school.phone or ""}} {{school.email or ""}}</p>{% endif %}
             <h2>REPORT CARD</h2><b>{{ exam }}</b>
         </div>
 

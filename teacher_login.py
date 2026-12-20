@@ -1,6 +1,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash
 from db import teachers_collection, users_collection
 from werkzeug.security import check_password_hash
+from security_runtime import check_csrf, login_attempt, login_success
 
 teacher_login_bp = Blueprint("teacher_login_bp", __name__)
 
@@ -12,12 +13,20 @@ def teacher_login():
 
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
+        check_csrf()
+        if not username or len(username)>128 or not password or len(password)>512:
+            flash("Invalid Username or Password", "danger")
+            return render_template("teacher_login.html")
+        attempt=login_attempt(users_collection.database,"web-staff",username)
 
         import re
         from security_admin import account_active, account_version, record_login
         matches = list(users_collection.find({'username':{'$regex':'^'+re.escape(username)+'$','$options':'i'},'role':'teacher'}).limit(2))
         user = matches[0] if len(matches)==1 else None
-        if not account_active(user) or not check_password_hash(user.get('password_hash',''), password):
+        try:
+            valid=account_active(user) and check_password_hash(user.get('password_hash',''),password)
+        except (ValueError,TypeError): valid=False
+        if not valid:
             flash("Invalid Username or Password", "danger")
             return render_template("teacher_login.html")
         username=user['username']
@@ -34,6 +43,7 @@ def teacher_login():
             flash("Section not assigned to this teacher.", "danger")
             return render_template("teacher_login.html")
 
+        login_success(users_collection.database,attempt)
         session.clear()
 
         session["teacher_logged_in"] = True

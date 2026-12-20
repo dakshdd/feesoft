@@ -9,3 +9,14 @@ __pycache__/
 *.pyc
 feesoft/
 __pycache__/
+# Private local credentials and uploaded student images
+.env
+.env.*
+!.env.example
+.sgn_session_key
+static/uploads/
+*.rar
+dist/
+.venv/
+venv/
+.dart_tool/

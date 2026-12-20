@@ -11,7 +11,8 @@ from datetime import timezone, timedelta
 IST = timezone(timedelta(hours=5, minutes=30))
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "default_secret")
+from security_runtime import configure_session
+configure_session(app)
 
 client = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017/"))
 school_db = client["school_db"]
@@ -21,10 +22,9 @@ school_counters = school_db["counters"]
 tran_db = client["tran"]
 tran_col = tran_db["transactions"]
 
-RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "rzp_test_SDy9xMyjmCtIEt")
-RAZORPAY_KEY_SECRET = os.environ.get(
-    "RAZORPAY_KEY_SECRET", "75xgs943MeNtbDqy4PH1p3Fh")
-razorpay_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
+razorpay_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)) if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET else None
 
 
 def get_next_receipt_number():
@@ -107,6 +107,7 @@ def dashboard():
 
 @app.route("/create_order", methods=["POST"])
 def create_order():
+    if razorpay_client is None: return jsonify(error="Payment provider not configured."),503
     amount = int(float(request.form.get("paid", 0))*100)
     order = razorpay_client.order.create({
         "amount": amount,
@@ -121,6 +122,7 @@ def create_order():
 
 @app.route("/verify_payment", methods=["POST"])
 def verify_payment():
+    if razorpay_client is None: return jsonify(error="Payment provider not configured."),503
     data = request.get_json()
 
     try:

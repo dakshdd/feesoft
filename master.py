@@ -14,7 +14,8 @@ master_bp = Blueprint("master_bp", __name__)
 
 
 app = Flask(__name__)
-app.secret_key = os.getenv("SECRET_KEY", "dev-secret")
+from security_runtime import configure_session
+configure_session(app)
 
 # Ensure counter exists
 if counters.count_documents({"_id": "adm_code"}) == 0:

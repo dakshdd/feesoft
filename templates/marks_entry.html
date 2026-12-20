@@ -149,7 +149,7 @@
         {% endfor %}
         {% endwith %}
 
-        <form method="POST">
+        <form method="POST"><input type="hidden" name="csrf" value="{{ sgn_csrf() }}">
 
             <div class="card">
 
@@ -222,9 +222,9 @@
 
                 <br>
 
-                <button class="save" type="submit">
+                {% if module_allowed('marks','add') and module_allowed('marks','edit') %}<button class="save" type="submit">
                     💾 Save Marks
-                </button>
+                </button>{% endif %}
 
                 {% else %}
 

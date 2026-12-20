@@ -129,7 +129,7 @@
         <h3 class="login-title" style="font-size:20px;">School Management System</h3>
         <p class="login-subtitle">Sign in to your account</p>
 
-        <form method="POST">
+        <form method="POST"><input type="hidden" name="csrf" value="{{ sgn_csrf() }}">
 
             <div class="mb-3">
                 <label>Username</label>
