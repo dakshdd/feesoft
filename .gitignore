@@ -20,3 +20,5 @@ dist/
 .venv/
 venv/
 .dart_tool/
+__pycache__/
+*.pyc
