@@ -1,1 +1,186 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{title}}</title><style>body{font:14px Arial;background:#f0f4fa;color:#24354a;margin:20px}header,section{padding:18px;border-radius:12px;margin-bottom:15px;background:white}header{background:linear-gradient(120deg,#174c85,#6854bc);color:white}h1{margin:0 0 8px}form{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{display:grid;gap:5px}input,select,button{padding:9px;border:1px solid #ccd7e4;border-radius:6px}button{background:#087f75;color:white;cursor:pointer}table{border-collapse:collapse;width:100%}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left}th{background:#eaf1fa}.error{color:#a11}.success{color:green}section{overflow:auto}@page{size:A4 landscape;margin:12mm}@media print{form,button,.no-print{display:none!important}body{background:white;margin:0}header{background:white;color:black}section{overflow:visible;padding:0}table{font-size:11px}tr{break-inside:avoid}td,th{padding:5px}}</style><style>.receipt{max-width:760px;margin:18px auto;padding:18px;border:1px solid #26354a;background:white;color:#111;box-sizing:border-box}.receipt h2,.receipt h3{text-align:center;margin:4px}.receipt .meta{display:flex;justify-content:space-between;gap:12px;margin:14px 0}.receipt table{font-size:13px}.receipt td,.receipt th{padding:5px;border:1px solid #aaa}.receipt .amount{text-align:right}.receipt .sign{display:flex;justify-content:space-between;margin-top:30px}.receipt .status{text-align:center;font-weight:bold;margin:8px}.receipt .school{text-align:center}@media print{body{margin:0}.receipt{width:100%;max-width:none;margin:0;padding:10px;break-inside:avoid;break-after:page}.receipt:last-child{break-after:auto}.receipt td,.receipt th{font-size:11px;padding:4px}body.slip header{display:none}body.slip section{margin:0;padding:0}}{% if kind=='slip' %}@page{size:A4 portrait;margin:10mm}{% endif %}</style></head><body class="{{kind}}"><header><h1>{{title}}</h1>{{school.get('school_name') or school.get('name') or 'School'}} | {{year}}</header><section class="no-print"><form method="get"><label>Month<input type="month" name="month" value="{{month}}" min="{{start[:7]}}" max="{{end[:7]}}"></label><label>Staff<select name="staff_id"><option value="">All staff</option>{% for id,p in roster.items() %}<option value="{{id}}" {% if id==sid %}selected{% endif %}>{{p.name}}</option>{% endfor %}</select></label><button>View</button></form>{% if error %}<p class="error">{{error}}</p>{% endif %}{% if saved %}<p class="success">Saved successfully.</p>{% endif %}{% if kind in ['generate','advance','payment'] %}<hr><form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="month" value="{{month}}"><label>Staff<select name="staff_id" required><option value="">Select</option>{% for id,p in roster.items() %}<option value="{{id}}" {% if id==sid %}selected{% endif %}>{{p.name}}</option>{% endfor %}</select></label>{% if kind!='generate' %}<label>Date<input type="date" name="date" value="{{today}}" min="{{start}}" max="{{end}}" required></label><label>Amount (₹)<input type="number" name="amount" min="0.01" step="0.01" required></label><label>Mode<select name="payment_mode">{% for m in modes %}<option>{{m}}</option>{% endfor %}</select></label><label>Reference<input name="reference" maxlength="100"></label>{% endif %}<button>{{title}}</button></form>{% if kind=='generate' %}<p>Attendance policy: absent = unpaid, half day = half unpaid; leave and holidays paid. Calendar-day divisor. Existing generated salary is not overwritten.</p>{% endif %}{% endif %}</section><section><button type="button" class="no-print" onclick="window.print()">Print</button> <a class="no-print" href="{{ request.url }}" target="_blank" rel="noopener" style="display:inline-block;padding:9px;margin-left:8px;color:#174c85">Open Print View</a>{% if kind=='slip' %}{% for r in rows %}<article class="receipt"><h2>{{school.get('school_name') or school.get('name') or 'School'}}</h2><div class="school">{{school.get('address','')}}<br>Academic Session: {{year}}</div><h3>SALARY SLIP / PAYMENT RECEIPT</h3><div class="meta"><span><b>Employee:</b> {{r.staff_name}}<br><b>Month:</b> {{r.month}}</span><span><b>Type:</b> {{roster.get(r.staff_id,{}).get('type','—')}}<br><b>Status:</b> {{'Paid' if r.balance==0 and r.paid>0 else ('No amount due' if r.balance==0 else ('Part paid' if r.paid else 'Pending'))}}</span></div><table><tr><th>Earnings</th><th class="amount">Amount (₹)</th><th>Deductions</th><th class="amount">Amount (₹)</th></tr><tr><td>Basic Salary</td><td class="amount">{{'%.2f'|format(r.basic/100)}}</td><td>Fixed Deduction</td><td class="amount">{{'%.2f'|format(r.deduction/100)}}</td></tr><tr><td>HRA</td><td class="amount">{{'%.2f'|format(r.hra/100)}}</td><td>Attendance Deduction</td><td class="amount">{{'%.2f'|format(r.attendance_deduction/100)}}</td></tr><tr><td>Allowance</td><td class="amount">{{'%.2f'|format(r.allowance/100)}}</td><td></td><td></td></tr><tr><th>Gross Salary</th><th class="amount">{{'%.2f'|format((r.basic+r.hra+r.allowance)/100)}}</th><th>Total Deduction</th><th class="amount">{{'%.2f'|format((r.deduction+r.attendance_deduction)/100)}}</th></tr><tr><th colspan="3">Net Salary</th><th class="amount">{{'%.2f'|format(r.net/100)}}</th></tr><tr><td colspan="3">Total Paid (including advance)</td><td class="amount">{{'%.2f'|format(r.paid/100)}}</td></tr><tr><th colspan="3">Balance Payable</th><th class="amount">{{'%.2f'|format(r.balance/100)}}</th></tr></table><p>Attendance: Present {{r.attendance.get('P',0)}} | Absent {{r.attendance.get('A',0)}} | Leave {{r.attendance.get('L',0)}} | Half Day {{r.attendance.get('HD',0)}} | Holiday {{r.attendance.get('H',0)}}</p><table><tr><th>Voucher / Date</th><th>Payment</th><th>Mode / Reference</th><th class="amount">Amount (₹)</th></tr>{% for p in r.payments %}<tr><td>{{p.voucher_no}} / {{p.date}}</td><td>{{p.payroll_kind|title}}</td><td>{{p.payment_mode}} {{p.reference|default('')}}</td><td class="amount">{{'%.2f'|format(p.amount_paise/100)}}</td></tr>{% else %}<tr><td colspan="4">No payment recorded.</td></tr>{% endfor %}</table><div class="sign"><span>Employee Signature</span><span>Accountant</span><span>Authorized Signatory</span></div></article>{% else %}<p>No salary records. Generate salary and select the correct month.</p>{% endfor %}{% else %}<table><tr><th>Staff</th><th>Month</th><th>Basic</th><th>HRA</th><th>Allowance</th><th>Fixed deduction</th><th>Attendance deduction</th><th>Net</th><th>Paid</th><th>Pending</th></tr>{% for r in rows %}<tr><td>{{r.staff_name}}</td><td>{{r.month}}</td>{% for f in ['basic','hra','allowance','deduction','attendance_deduction','net','paid','balance'] %}<td>{{'%.2f'|format(r[f]/100)}}</td>{% endfor %}</tr>{% if kind in ['slip','ledger'] %}<tr><td colspan="10">Attendance: {{r.attendance}} | {% for p in r.payments %}{{p.date}} · {{p.voucher_no}} · {{p.payroll_kind}} · ₹{{'%.2f'|format(p.amount_paise/100)}} · {{p.payment_mode}}; {% endfor %}</td></tr>{% endif %}{% else %}<tr><td colspan="10">No salary records</td></tr>{% endfor %}<tr><th colspan="7">Total (₹)</th>{% for f in ['net','paid','balance'] %}<th>{{'%.2f'|format(rows|sum(attribute=f)/100)}}</th>{% endfor %}</tr></table>{% endif %}</section></body></html>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{title}}</title><style>body{font:14px Arial;background:#f0f4fa;color:#24354a;margin:20px}header,section{padding:18px;border-radius:12px;margin-bottom:15px;background:white}header{background:linear-gradient(120deg,#174c85,#6854bc);color:white}h1{margin:0 0 8px}form{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{display:grid;gap:5px}input,select,button{padding:9px;border:1px solid #ccd7e4;border-radius:6px}button{background:#087f75;color:white;cursor:pointer}table{border-collapse:collapse;width:100%}.payroll-summary th,.payroll-summary td{font-variant-numeric:tabular-nums;white-space:nowrap}.payroll-detail td{white-space:normal!important;font-size:12px;color:#475569;background:#f8fafc}.receipt .earnings-note{font-size:12px;color:#475569;margin:8px 0}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left}th{background:#eaf1fa}.error{color:#a11}.success{color:green}section{overflow:auto}@page{size:A4 landscape;margin:12mm}@media print{form,button,.no-print{display:none!important}body{background:white;margin:0}header{background:white;color:black}section{overflow:visible;padding:0}table{font-size:11px}tr{break-inside:avoid}td,th{padding:5px}}</style><style>.receipt{max-width:760px;margin:18px auto;padding:18px;border:1px solid #26354a;background:white;color:#111;box-sizing:border-box}.receipt h2,.receipt h3{text-align:center;margin:4px}.receipt .meta{display:flex;justify-content:space-between;gap:12px;margin:14px 0}.receipt table{font-size:13px}.receipt td,.receipt th{padding:5px;border:1px solid #aaa}.receipt .amount{text-align:right}.receipt .sign{display:flex;justify-content:space-between;margin-top:30px}.receipt .status{text-align:center;font-weight:bold;margin:8px}.receipt .school{text-align:center}@media print{body{margin:0}.receipt{width:100%;max-width:none;margin:0;padding:10px;break-inside:avoid;break-after:page}.receipt:last-child{break-after:auto}.receipt td,.receipt th{font-size:11px;padding:4px}body.slip header{display:none}body.slip section{margin:0;padding:0}}{% if kind=='slip' %}@page{size:A4 portrait;margin:10mm}{% endif %}</style>
+<style>
+.report-scroll{overflow-x:auto;max-width:100%;margin-top:12px;border:1px solid #dce4ee;border-radius:8px}
+.report-scroll:focus-visible{outline:2px solid #174c85;outline-offset:2px}
+.detailed-report{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.detailed-report th,.detailed-report td{padding:9px 10px;white-space:nowrap;border-right:1px solid #e5eaf0}
+.detailed-report td.money,.detailed-report th.money{text-align:right}
+.detailed-report thead th{color:#24354a}
+.detailed-report .group-head th{text-align:center;background:#174c85;color:#fff}
+.detailed-report .group-head .deductions-group{background:#ad6542}
+.detailed-report .group-head .payment-group{background:#087f75}
+.detailed-report .total-row th{background:#eaf1fa;font-weight:700}
+.detailed-report .salary-net{background:#e7f5ef;font-weight:700;color:#176443}
+.detailed-report .ledger-detail td{white-space:normal;background:#f8fafc;font-size:12px;color:#475569}
+.detailed-report tr:nth-child(even):not(.ledger-detail) td:not(.salary-net){background:#f8faff}
+.report-hint{font-size:12px;color:#52667a;margin:12px 0 0}
+.print-report{display:none}
+.receipt .split-total th{background:#eef3f9}
+.receipt .net-total th{background:#e4f3eb;font-size:15px;color:#175b3b}
+.receipt .balance-total th{background:#eaf1fa}
+.receipt .amount{font-variant-numeric:tabular-nums;white-space:nowrap}
+.receipt .meta{flex-wrap:wrap}
+@media(max-width:600px){body{margin:10px}header,section{padding:12px}.receipt{padding:10px}.receipt table{font-size:11px}.receipt td,.receipt th{padding:5px 4px}.receipt .sign{font-size:11px;gap:8px}}
+@media print{
+  .screen-report{display:none!important}.print-report{display:block!important}
+  .report-scroll{overflow:visible;border:0;border-radius:0;margin:0}
+  .print-report h2{font-size:13px;margin:10px 0 4px;color:#111}
+  .print-report .detailed-report{width:100%;table-layout:fixed;font-size:8.5px}
+  .print-report .detailed-report th,.print-report .detailed-report td{white-space:normal;overflow-wrap:anywhere;padding:3px;border:1px solid #ccc}
+  .print-report .detailed-report .group-head th{background:white;color:#111}
+  .print-report .detailed-report thead{display:table-header-group}
+  .print-report .detailed-report tfoot{display:table-row-group}
+  .print-report .detailed-report .ledger-detail td{font-size:9px}
+  .print-report .detailed-report .salary-net{color:#111;background:white}
+  .print-report .report-block{break-inside:auto}
+  .receipt .net-total th{font-size:12px;color:#111}
+}
+</style>
+<style>
+#payment-amount[readonly]{background:#edf5f5;font-weight:700;color:#174c85}
+#payment-submit:disabled{opacity:.55;cursor:not-allowed}
+.payment-help{font-size:12px;color:#52667a;margin:10px 0 0}
+:is(.monthly,.ledger) .compact-salary{font-size:11px}
+:is(.monthly,.ledger) .compact-salary td,:is(.monthly,.ledger) .compact-salary th{padding:6px 4px}
+:is(.monthly,.ledger) .compact-salary .group-head th{padding:6px 3px}
+:is(.monthly,.ledger) .compact-salary td:first-child{min-width:100px;white-space:normal}
+:is(.monthly,.ledger) .compact-salary td:nth-child(2){white-space:nowrap}
+{% if kind in ['monthly','ledger'] %}@page{size:A4 landscape;margin:6mm}{% endif %}
+@media print{
+ body:is(.monthly,.ledger){margin:0;padding:0}
+ body:is(.monthly,.ledger) header{padding:3px 0;margin:0 0 4px;font-size:9px}
+ body:is(.monthly,.ledger) h1{font-size:15px;margin:0 0 2px}
+ :is(.monthly,.ledger) .compact-print h2{margin:4px 0 5px;font-size:10px}
+ :is(.monthly,.ledger) .compact-print .compact-salary{width:100%;table-layout:fixed;font-size:6.5pt;line-height:1.2;border-collapse:collapse}
+ :is(.monthly,.ledger) .compact-print .staff-col{width:11.5%}
+ :is(.monthly,.ledger) .compact-print .month-col{width:5%}
+ :is(.monthly,.ledger) .compact-print .amount-col{width:4.175%}
+ :is(.monthly,.ledger) .compact-print .compact-salary th,:is(.monthly,.ledger) .compact-print .compact-salary td{font-size:inherit;padding:3px 1px;min-width:0;border:1px solid #b5b5b5}
+ :is(.monthly,.ledger) .compact-print .compact-salary thead th{white-space:nowrap;overflow-wrap:normal;letter-spacing:-.18px;text-align:center}
+ :is(.monthly,.ledger) .compact-print .compact-salary .money{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums;text-align:right;letter-spacing:-.15px}
+ :is(.monthly,.ledger) .compact-print .compact-salary td:first-child{white-space:normal;overflow-wrap:break-word}
+ :is(.monthly,.ledger) .compact-print .compact-salary td:nth-child(2){white-space:nowrap;text-align:center}
+ :is(.monthly,.ledger) .compact-print .compact-salary .wide-number{font-size:5.8pt;letter-spacing:-.2px}
+ :is(.monthly,.ledger) .compact-print .compact-salary .very-wide-number{font-size:5.2pt;letter-spacing:-.25px}
+ :is(.monthly,.ledger) .compact-print .compact-salary tr{break-inside:avoid}
+ :is(.monthly,.ledger) .compact-print .compact-salary .group-head th{font-weight:700}
+}
+</style><style>
+.ledger-print-option{display:inline-flex;align-items:center;gap:7px;margin-left:8px;font-size:12px;color:#405871}
+.ledger-print-option input{width:15px;height:15px;margin:0}
+.ledger .screen-report .ledger-detail td{font-size:11px;white-space:normal}
+@media print{
+  .ledger .print-report .ledger-detail{display:none}
+  body.ledger.print-ledger-details .print-report .ledger-detail{display:table-row}
+  body.ledger.print-ledger-details .print-report .ledger-detail td{font-size:8pt;white-space:normal;overflow-wrap:anywhere;text-align:left}
+}
+</style></head><body class="{{kind}}"><header><h1>{{title}}</h1>{{school.get('school_name') or school.get('name') or 'School'}} | {{year}}</header><section class="no-print"><form method="get"><label>Month<input type="month" name="month" value="{{month}}" min="{{start[:7]}}" max="{{end[:7]}}"></label><label>Staff<select name="staff_id"><option value="">All staff</option>{% for id,p in roster.items() %}<option value="{{id}}" {% if id==sid %}selected{% endif %}>{{p.name}}</option>{% endfor %}</select></label><button>View</button></form>{% if error %}<p class="error">{{error}}</p>{% endif %}{% if saved %}<p class="success">Saved successfully.</p>{% endif %}{% if kind in ['generate','advance','payment'] %}<hr>{% set balances=payment_balances|default({}) %}{% set current_balance=balances.get(sid) %}
+<form method="post" {% if kind=='payment' %}id="salary-payment-form"{% endif %}><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="month" value="{{month}}"><label>Staff<select name="staff_id" {% if kind=='payment' %}id="payment-staff"{% endif %} required><option value="">Select</option>{% for id,p in roster.items() %}<option value="{{id}}" {% if id==sid %}selected{% endif %} {% if kind=='payment' and id in balances %}data-pending="{{balances[id]}}"{% endif %}>{{p.name}}</option>{% endfor %}</select></label>{% if kind!='generate' %}<label>Date<input type="date" name="date" value="{{today}}" min="{{start}}" max="{{end}}" required></label><label>{% if kind=='payment' %}Pending Amount (₹){% else %}Amount (₹){% endif %}<input type="number" name="amount" min="0.01" step="0.01" required {% if kind=='payment' %}id="payment-amount" readonly aria-describedby="payment-help" value="{{'%.2f'|format((current_balance if current_balance>0 else 0)/100) if current_balance is not none else ''}}"{% endif %}></label><label>Mode<select name="payment_mode">{% for m in modes %}<option>{{m}}</option>{% endfor %}</select></label><label>Reference<input name="reference" maxlength="100"></label>{% endif %}<button type="submit" {% if kind=='payment' %}id="payment-submit" {% if current_balance is none or current_balance<=0 %}disabled{% endif %}{% endif %}>{{title}}</button></form>
+{% if kind=='payment' %}<p id="payment-help" class="payment-help" role="status">{% if not sid %}Select staff to load the pending salary for {{month}}.{% elif current_balance is none %}Salary not generated for this employee and month.{% elif current_balance<=0 %}No pending salary for this employee and month.{% else %}Remaining salary after advances and payments. Check the amount and payment details before saving.{% endif %}</p>
+<noscript><p class="payment-help">Select staff in the upper filter and click View to refresh the amount before payment.</p></noscript>{% endif %}
+{% if kind=='generate' %}<p>Salary policy: CL and SL are paid within the annual entitlement; excess CL/SL and LWP are unpaid under both salary policies. Absent and half day deduct under Attendance Based only. Legacy Leave and holidays remain paid. Calendar-day divisor. Existing generated salary is not overwritten.</p>{% endif %}{% endif %}</section><section><button type="button" class="no-print" onclick="window.print()">Print</button> <a class="no-print" href="{{ request.url }}" target="_blank" rel="noopener" style="display:inline-block;padding:9px;margin-left:8px;color:#174c85">Open Print View</a>{% if kind=='slip' %}{% for r in rows %}<article class="receipt"><h2>{{school.get('school_name') or school.get('name') or 'School'}}</h2><div class="school">{{school.get('address','')}}<br>Academic Session: {{year}}</div><h3>SALARY SLIP / PAYMENT RECEIPT</h3><div class="meta"><span><b>Employee:</b> {{r.staff_name}}<br><b>Month:</b> {{r.month}}</span><span><b>Type:</b> {{roster.get(r.staff_id,{}).get('type','—')}}<br><b>Status:</b> {{'Paid' if r.balance==0 and r.paid>0 else ('No amount due' if r.balance==0 else ('Part paid' if r.paid else 'Pending'))}}</span></div><table><tr><th>Earnings</th><th class="amount">Amount (₹)</th><th>Deductions</th><th class="amount">Amount (₹)</th></tr>{% set earnings=[('Basic Salary','basic'),('DA','da'),('HRA','hra'),('Special Allowance','special_allowance'),('T.A.','ta'),('Other Allowance','other_allowance')] %}
+{% set deductions=[('E.P.F. (Employee)','epf_emp'),('I. Tax','income_tax'),('Cess','cess'),('E.S.I.','esi'),('Loan EMI','loan_emi'),('Other / Fixed Deduction','other_deduction'),('Attendance Deduction','attendance_deduction')] %}
+{% for dlabel,df in deductions %}<tr>{% if loop.index0 < earnings|length %}{% set el,ef=earnings[loop.index0] %}<td>{{el}}{% if ef=='da' and r.salary_schema==2 %} ({{'%.2f'|format(r.da_percent_bp/100)}}%){% elif ef=='hra' and r.hra_mode=='percent' %} ({{'%.2f'|format(r.hra_percent_bp/100)}}%){% endif %}</td><td class="amount">{{'%.2f'|format(r[ef]/100)}}</td>{% else %}<td></td><td></td>{% endif %}<td>{{dlabel}}</td><td class="amount">{{'%.2f'|format(r.get(df,0)/100)}}</td></tr>{% endfor %}
+<tr class="split-total"><th>Gross Salary</th><th class="amount">{{'%.2f'|format(r.gross/100)}}</th><th>Total Fixed Deduction</th><th class="amount">{{'%.2f'|format(r.deduction/100)}}</th></tr>
+<tr class="split-total"><td>Basic + DA</td><td class="amount">{{'%.2f'|format((r.basic+r.da)/100)}}</td><th>Total Deduction (incl. attendance)</th><th class="amount">{{'%.2f'|format((r.deduction+r.attendance_deduction)/100)}}</th></tr>
+<tr><td>PF Share (School)</td><td class="amount">{{'%.2f'|format(r.pf_school/100)}}</td><td>School Cost</td><td class="amount">{{'%.2f'|format(r.employer_cost/100)}}</td></tr>
+<tr class="net-total"><th colspan="3">Net Salary</th><th class="amount">{{'%.2f'|format(r.net/100)}}</th></tr><tr><td colspan="3">Total Paid (including advance)</td><td class="amount">{{'%.2f'|format(r.paid/100)}}</td></tr><tr class="balance-total"><th colspan="3">Balance Payable</th><th class="amount">{{'%.2f'|format(r.balance/100)}}</th></tr></table><p class="earnings-note">School PF is shown separately and is not included in cash salary or employee deductions.{% if r.gross < r.deduction+r.attendance_deduction %} Deduction and attendance loss exceed gross salary; net salary is floored at zero under the existing policy.{% endif %}</p>{% if r.get('remarks') %}<p class="earnings-note"><b>Remarks:</b> {{r.remarks}}</p>{% endif %}<p>Attendance: Present {{r.attendance.get('P',0)}} | Absent {{r.attendance.get('A',0)}} | Legacy Leave {{r.attendance.get('L',0)}} | Half Day {{r.attendance.get('HD',0)}} | Holiday {{r.attendance.get('H',0)}}{% if r.get('leave_snapshot') %} | CL {{r.attendance.get('CL',0)}} | SL {{r.attendance.get('SL',0)}} | LWP {{r.attendance.get('LWP',0)}}{% endif %}</p>
+{% if r.get('leave_snapshot') %}{% set lv=r.leave_snapshot %}
+<table aria-label="Leave balance at salary generation"><tr><th>Leave</th><th class="amount">Annual Limit</th><th class="amount">Month Paid</th><th class="amount">Month Unpaid</th><th class="amount">Balance</th></tr>
+<tr><td>Casual Leave</td><td class="amount">{{lv.cl_entitlement}}</td><td class="amount">{{lv.cl_paid}}</td><td class="amount">{{lv.cl_excess}}</td><td class="amount">{{lv.cl_remaining}}</td></tr>
+<tr><td>Sick Leave</td><td class="amount">{{lv.sl_entitlement}}</td><td class="amount">{{lv.sl_paid}}</td><td class="amount">{{lv.sl_excess}}</td><td class="amount">{{lv.sl_remaining}}</td></tr>
+<tr><td>Leave Without Pay</td><td class="amount">—</td><td class="amount">0</td><td class="amount">{{lv.lwp}}</td><td class="amount">—</td></tr>
+<tr><th colspan="3">Salary loss days (including applicable absent/half day)</th><th class="amount" colspan="2">{{lv.salary_loss_days}}</th></tr></table>
+<p class="earnings-note">Annual remaining balance as of the generated salary month; balances on historical slips are frozen.</p>{% endif %}<table><tr><th>Voucher / Date</th><th>Payment</th><th>Mode / Reference</th><th class="amount">Amount (₹)</th></tr>{% for p in r.payments %}<tr><td>{{p.voucher_no}} / {{p.date}}</td><td>{{p.payroll_kind|title}}</td><td>{{p.payment_mode}} {{p.reference|default('')}}</td><td class="amount">{{'%.2f'|format(p.amount_paise/100)}}</td></tr>{% else %}<tr><td colspan="4">No payment recorded.</td></tr>{% endfor %}</table><div class="sign"><span>Employee Signature</span><span>Accountant</span><span>Authorized Signatory</span></div></article>{% else %}<p>No salary records. Generate salary and select the correct month.</p>{% endfor %}{% else %}
+{% set earning_columns=[
+    ('Basic','basic'),('DA','da'),('HRA','hra'),
+    ('Special Allowance','special_allowance'),('T.A.','ta'),
+    ('Other Allowance','other_allowance'),('Gross Salary','gross')
+] %}
+{% set school_columns=[('PF Share (School)','pf_school')] %}
+{% set deduction_columns=[
+    ('E.P.F. (Employee)','epf_emp'),('Income Tax','income_tax'),('Cess','cess'),
+    ('E.S.I.','esi'),('Loan EMI','loan_emi'),('Other Deduction','other_deduction'),
+    ('Total Fixed Deduction','deduction'),('Attendance Deduction','attendance_deduction'),
+    ('Total Deduction','total_deduction')
+] %}
+{% set settlement_columns=[('Net Salary','net'),('Paid','paid'),('Pending','balance')] %}
+{% set earnings_groups=[('Earnings',earning_columns,'earnings-group'),('School Contribution',school_columns,'school-group')] %}
+{% set deduction_groups=[('Deductions',deduction_columns,'deductions-group'),('Salary Settlement',settlement_columns,'payment-group')] %}
+{% set all_groups=earnings_groups+deduction_groups %}
+{% set compact_labels={
+  'basic':'Basic','da':'DA','hra':'HRA','special_allowance':'Spl.Alw','ta':'TA',
+  'other_allowance':'Oth.Alw','gross':'Gross','pf_school':'PF(Sch)','epf_emp':'EPF',
+  'income_tax':'I.Tax','cess':'Cess','esi':'ESI','loan_emi':'Loan','other_deduction':'Oth.Ded',
+  'deduction':'Fix.Ded','attendance_deduction':'Att.Ded','total_deduction':'Tot.Ded',
+  'net':'Net','paid':'Paid','balance':'Due'
+} %}
+{% macro cell_value(r,key) -%}
+    {%- if key=='total_deduction' -%}{{'%.2f'|format((r.deduction+r.attendance_deduction)/100)}}
+    {%- else -%}{{'%.2f'|format(r[key]/100)}}{%- endif -%}
+{%- endmacro %}
+{% macro total_value(key) -%}
+    {%- if key=='total_deduction' -%}{{'%.2f'|format(((rows|sum(attribute='deduction'))+(rows|sum(attribute='attendance_deduction')))/100)}}
+    {%- else -%}{{'%.2f'|format((rows|sum(attribute=key))/100)}}{%- endif -%}
+{%- endmacro %}
+{% macro report_table(groups,columns,show_ledger=false,compact=false) %}
+<table class="detailed-report{% if compact %} compact-salary{% endif %}" aria-label="Detailed salary report (amounts in rupees)">
+{% if compact %}<colgroup><col class="staff-col"><col class="month-col">{% for label,key in columns %}<col class="amount-col">{% endfor %}</colgroup>{% endif %}
+<thead>
+<tr class="group-head"><th scope="col" rowspan="2">Staff</th><th scope="col" rowspan="2">Month</th>{% for title,group,style in groups %}<th scope="colgroup" class="{{style}}" colspan="{{group|length}}">{{'PF' if compact and style=='school-group' else ('Settlement' if compact and style=='payment-group' else title)}}</th>{% endfor %}</tr>
+<tr>{% for label,key in columns %}<th scope="col" class="money" title="{{label}}" aria-label="{{label}}">{{compact_labels.get(key,label) if compact else label}}</th>{% endfor %}</tr>
+</thead>
+<tbody>
+{% for r in rows %}
+<tr><td>{{r.staff_name}}</td><td>{{r.month}}</td>{% for label,key in columns %}{% set display=cell_value(r,key)|trim %}<td class="money{% if key=='net' %} salary-net{% endif %}{% if display|length>11 %} very-wide-number{% elif display|length>9 %} wide-number{% endif %}"{% if key=='attendance_deduction' and r.get('leave_snapshot') %} title="Salary loss days: {{r.leave_snapshot.salary_loss_days}}; LWP {{r.leave_snapshot.lwp}}; excess CL {{r.leave_snapshot.cl_excess}}; excess SL {{r.leave_snapshot.sl_excess}}"{% endif %}>{{display}}</td>{% endfor %}</tr>
+{% if show_ledger and kind=='ledger' %}<tr class="ledger-detail"><td colspan="{{columns|length+2}}"><b>Attendance:</b> {{r.attendance}}{% if r.get('leave_snapshot') %}{% set lv=r.leave_snapshot %} | <b>Leave:</b> CL paid {{lv.cl_paid}}, excess {{lv.cl_excess}}, remaining {{lv.cl_remaining}}; SL paid {{lv.sl_paid}}, excess {{lv.sl_excess}}, remaining {{lv.sl_remaining}}; LWP {{lv.lwp}}; Salary loss days {{lv.salary_loss_days}}{% endif %}{% if r.payments %} | <b>Payments:</b> {% for p in r.payments %}{{p.date}} · {{p.voucher_no}} · {{p.payroll_kind}} · ₹{{'%.2f'|format(p.amount_paise/100)}} · {{p.payment_mode}}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</td></tr>{% endif %}
+{% else %}<tr><td colspan="{{columns|length+2}}">No salary records</td></tr>
+{% endfor %}
+</tbody><tfoot><tr class="total-row"><th scope="row" colspan="2">Total (₹)</th>{% for label,key in columns %}{% set display=total_value(key)|trim %}<th class="money{% if key=='net' %} salary-net{% endif %}{% if display|length>11 %} very-wide-number{% elif display|length>9 %} wide-number{% endif %}">{{display}}</th>{% endfor %}</tr></tfoot>
+</table>
+{% endmacro %}
+<div class="screen-report">
+{% if kind=='ledger' %}<label class="ledger-print-option no-print"><input type="checkbox" id="ledger-print-details" onchange="document.body.classList.toggle('print-ledger-details',this.checked)"> Include attendance and payment details in print</label>{% endif %}
+<p class="report-hint">Amounts in ₹ · Scroll horizontally to view every salary head.</p>
+<div class="report-scroll" tabindex="0" role="region" aria-label="Detailed salary report, horizontal scroll">
+{{report_table(all_groups,earning_columns+school_columns+deduction_columns+settlement_columns,true,kind in ['monthly','ledger'])}}
+</div></div>
+<div class="print-report" aria-hidden="true">
+{% if kind in ['monthly','ledger'] %}
+<div class="report-block compact-print"><h2>{% if kind=='ledger' %}Staff Ledger — Academic Session {{year}} (₹){% else %}Monthly Salary Report — {{month}} (₹){% endif %}</h2>
+{{report_table(all_groups,earning_columns+school_columns+deduction_columns+settlement_columns,kind=='ledger',true)}}
+</div>
+{% else %}
+<div class="report-block"><h2>Earnings and School Contribution (₹)</h2>
+{{report_table(earnings_groups,earning_columns+school_columns)}}
+</div><div class="report-block"><h2>Deductions and Salary Settlement (₹)</h2>
+{{report_table(deduction_groups,deduction_columns+settlement_columns,true)}}
+</div>
+{% endif %}</div>
+{% endif %}</section>{% if kind=='payment' %}
+<script>
+(() => {
+ const form=document.getElementById('salary-payment-form');
+ if(!form)return;
+ const staff=document.getElementById('payment-staff');
+ const amount=document.getElementById('payment-amount');
+ const button=document.getElementById('payment-submit');
+ const help=document.getElementById('payment-help');
+ function fillPending(){
+   const option=staff.options[staff.selectedIndex];
+   const raw=option ? option.getAttribute('data-pending') : null;
+   if(!staff.value || raw===null){
+     amount.value='';button.disabled=true;
+     help.textContent=staff.value ? 'Salary not generated for this employee and month.' : 'Select staff to load the pending salary.';
+     return;
+   }
+   const balance=Number(raw);
+   if(!Number.isSafeInteger(balance)){amount.value='';button.disabled=true;help.textContent='Unable to load remaining salary. Refresh the page.';return;}
+   amount.value=(Math.max(balance,0)/100).toFixed(2);
+   button.disabled=balance<=0;
+   help.textContent=balance<=0 ? 'No pending salary for this employee and month.' : 'Remaining salary after advances and payments. Check the amount and payment details before saving.';
+ }
+ staff.addEventListener('change',fillPending);
+ fillPending();
+})();
+</script>{% endif %}</body></html>

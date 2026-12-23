@@ -170,6 +170,8 @@ def dashboard_attendance(today):
     day = today.isoformat()
     def summarize(roster, records, field):
         aliases = {"P":"P", "PRESENT":"P", "A":"A", "ABSENT":"A", "L":"L", "LEAVE":"L", "HD":"HD", "HALF DAY":"HD", "H":"H", "HOLIDAY":"H"}
+        if field == "staff_id":
+            aliases.update({"CL":"L","SL":"L","LWP":"L","CASUAL LEAVE":"L","SICK LEAVE":"L","LEAVE WITHOUT PAY":"L"})
         result = dict(total=len(roster), P=0, A=0, L=0, HD=0, H=0)
         marked = {}
         for row in records:

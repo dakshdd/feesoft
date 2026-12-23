@@ -12,7 +12,7 @@ from academic_scope import academic_scope
 bp=Blueprint("auto_substitute_bp",__name__)
 IST=timezone(timedelta(hours=5,minutes=30))
 DAYS=("Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday")
-STATUS={"P":"Present","A":"Absent","L":"Leave","HD":"Half day","H":"Holiday"}
+from staff_leave import STAFF_STATUSES as STATUS, ABSENT_OR_LEAVE
 def norm(s): return str(s or "").strip().casefold()
 def today(): return datetime.now(IST).date()
 def slot_key(s): return (s["class_name"],s["period"])
@@ -58,8 +58,8 @@ def make_plan(state,teachers,active,status,d):
     for s in slots+subs: busy[s["period"]].add(s["teacher"])
     mapped={(m["teacher"],norm(m["class_name"]),norm(m["subject"])) for m in state.get("mappings",[])}
     subject_pairs={(t,subject) for t,_,subject in mapped}
-    targets=[s for s in slots if status.get(s["teacher"]) in ("A","L") and s["teacher"] in active]
-    unknown=[s for s in slots if s["teacher"] not in active or status.get(s["teacher"]) not in ("P","A","L")]
+    targets=[s for s in slots if status.get(s["teacher"]) in ABSENT_OR_LEAVE and s["teacher"] in active]
+    unknown=[s for s in slots if s["teacher"] not in active or status.get(s["teacher"]) not in (("P",)+ABSENT_OR_LEAVE)]
     targets.sort(key=lambda s:(periods[s["period"]]["start"],s["class_name"],s["subject"]))
     proposals=[];unfilled=[];already=[]
     for period in sorted(periods,key=lambda p:periods[p]["start"]):
@@ -103,11 +103,11 @@ def make_plan(state,teachers,active,status,d):
         issues=[]
         if status.get(sub["teacher"])!="P" or sub["teacher"] not in active:issues.append("Substitute is no longer confirmed present")
         if not original_slot or original_slot["teacher"]!=sub["original"]:issues.append("Original timetable changed")
-        if status.get(sub["original"]) not in ("A","L"):issues.append("Original teacher not marked absent/leave")
+        if status.get(sub["original"]) not in ABSENT_OR_LEAVE:issues.append("Original teacher not marked absent/leave")
         if any(x["teacher"]==sub["teacher"] and x["period"]==sub["period"] for x in slots):issues.append("Regular period conflict")
         saved.append(dict(sub,issues=issues,subject=original_slot["subject"] if original_slot else sub.get("subject","—")))
     return dict(proposals=proposals,unfilled=unfilled,unknown=unknown,saved=saved,
-                targets=len(targets),already=len(already),slots=len(slots),absent=sum(status.get(t) in ("A","L") for t in active),
+                targets=len(targets),already=len(already),slots=len(slots),absent=sum(status.get(t) in ABSENT_OR_LEAVE for t in active),
                 present=sum(status.get(t)=="P" for t in active),not_marked=sum(status.get(t) not in STATUS for t in active))
 
 def signature(token,state,plan,d,status):

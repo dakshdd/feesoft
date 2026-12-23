@@ -442,20 +442,91 @@ from db import teachers_collection
 from flask import abort, Response, flash
 from datetime import date as staff_date, timedelta, timezone
 import csv, io, secrets, hmac
+from staff_leave import (STAFF_STATUSES, bounds as leave_bounds, key as leave_key,
+                         policy as leave_policy, entitlement as leave_entitlement,
+                         leave_records, breakdown as leave_breakdown, save_defaults,
+                         save_entitlement, reset_entitlement, validate_attendance_leave_changes)
+
+
+def staff_leave_balance(school, ids):
+    """Active academic session; one entitlement record per employee and session."""
+    db=teachers_collection.database
+    sc=leave_key(academic_scope())
+    # academic_scope already resolves school from the signed-in session.
+    if sc['school_id']!=school:abort(403)
+    token=session.setdefault('staff_csrf',secrets.token_hex(32))
+    source=request.form if request.method=='POST' else request.args
+    kind=source.get('type','')
+    if kind not in ('','Teacher','Staff'):abort(400)
+    query={'school_id':{'$in':ids},'status':{'$ne':'Inactive'}}
+    if kind:query['type']=kind
+    people=list(teachers_collection.find(query,{'name':1,'type':1}).sort('name',1))
+    roster={str(p['_id']):p for p in people}
+    sid=source.get('staff_id','')
+    selected=sid if sid in roster else next(iter(roster),'')
+    error=''
+    if request.method=='POST':
+        got=request.form.get('csrf','')
+        if not got.isascii() or not hmac.compare_digest(token,got):abort(403)
+        try:
+            action=request.form.get('action','')
+            if action=='defaults':
+                save_defaults(db,sc,request.form.get('cl_days'),request.form.get('sl_days'),
+                              request.form.get('excess_rule'),session['user'])
+            elif action in ('employee','reset'):
+                if sid not in roster:raise ValueError('Select an active employee.')
+                if action=='employee':
+                    save_entitlement(db,sc,sid,request.form.get('cl_days'),request.form.get('sl_days'),session['user'])
+                else:reset_entitlement(db,sc,sid)
+            else:raise ValueError('Invalid leave action.')
+            flash('Leave entitlement saved.','success')
+            return redirect(url_for('attendance_bp.staff_attendance',mode='leave',type=kind,staff_id=selected))
+        except (ValueError,ArithmeticError) as exc:error=str(exc)
+    settings=leave_policy(db,sc)
+    overrides={r['staff_id']:r for r in db.staff_leave_entitlements.find(sc)}
+    start,end=leave_bounds(sc['academic_session'])
+    by_staff={}
+    for r in leave_records(db,sc):
+        if str(r.get('staff_id')) in roster:
+            by_staff.setdefault(str(r['staff_id']),[]).append(r)
+    rows=[]
+    for id,p in roster.items():
+        ent=leave_entitlement(db,sc,id,settings,overrides)
+        summary=leave_breakdown(by_staff.get(id,[]),ent,start,end)
+        rows.append({'id':id,'name':p.get('name',''),'type':p.get('type',''),
+                     'source':ent['source'],**summary})
+    ent=leave_entitlement(db,sc,selected,settings,overrides) if selected else {
+        'cl_days':settings['cl_days'],'sl_days':settings['sl_days'],'source':'Default'}
+    if request.args.get('export')=='csv' and request.method=='GET':
+        out=io.StringIO();w=csv.writer(out)
+        w.writerow(['Name','Type','Entitlement Source','CL Entitlement','CL Taken','CL Paid','CL Remaining',
+                    'CL Excess','SL Entitlement','SL Taken','SL Paid','SL Remaining','SL Excess','LWP','Total Unpaid Leave'])
+        def safe(x):return "'"+x if isinstance(x,str) and x.startswith(('=','+','-','@','\t','\r')) else x
+        fields=('name','type','source','cl_entitlement','cl_annual_taken','cl_annual_paid','cl_remaining','cl_annual_excess',
+                'sl_entitlement','sl_annual_taken','sl_annual_paid','sl_remaining','sl_annual_excess','annual_lwp','annual_unpaid_leave_days')
+        for r in rows:w.writerow([safe(r[f]) for f in fields])
+        return Response('\ufeff'+out.getvalue(),mimetype='text/csv',
+                        headers={'Content-Disposition':'attachment; filename=staff-leave-balance.csv'})
+    return render_template('staff_leave_balance.html',year=sc['academic_session'],start=start,end=end,
+                           kind=kind,rows=rows,roster=roster,sid=selected,ent=ent,
+                           settings=settings,token=token,error=error)
+
 
 @attendance_bp.route('/staff-attendance/<mode>', methods=['GET', 'POST'])
 def staff_attendance(mode):
     if not session.get('user') or session.get('role') != 'admin':
         abort(403)
-    if mode not in ('entry', 'daily', 'monthly'):
+    if mode not in ('entry', 'daily', 'monthly','leave'):
         abort(404)
     school = session.get('school_id') or 'SCHOOL001'
     # Legacy staff master uses SCH001 for this single-school installation.
     ids = [school, 'SCH001'] if school == 'SCHOOL001' else [school]
+    if mode=='leave':return staff_leave_balance(school,ids)
     today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
-    day = request.values.get('date', today.isoformat())
-    month = request.values.get('month', today.strftime('%Y-%m'))
-    kind = request.values.get('type', '')
+    source=request.form if request.method=='POST' else request.values
+    day = source.get('date', today.isoformat())
+    month = source.get('month', today.strftime('%Y-%m'))
+    kind = source.get('type', '')
     try:
         d = staff_date.fromisoformat(day)
         start = datetime.strptime(month, '%Y-%m').date()
@@ -467,19 +538,25 @@ def staff_attendance(mode):
     col = teachers_collection.database['staff_attendance']
     people = list(teachers_collection.find({'school_id': {'$in': ids}}, {'name':1,'type':1,'status':1,'joining_date':1}).sort('name',1))
     roster = {str(p['_id']): p for p in people if p.get('status') != 'Inactive' and (not p.get('joining_date') or p['joining_date'] <= day) and (not kind or p.get('type') == kind)}
-    statuses = {'P':'Present','A':'Absent','L':'Leave','HD':'Half Day','H':'Holiday'}
+    statuses = STAFF_STATUSES
     token = session.setdefault('staff_csrf', secrets.token_hex(32))
     if request.method == 'POST':
-        if mode != 'entry' or not hmac.compare_digest(token, request.form.get('csrf','')) or d > today:
+        got=request.form.get('csrf','')
+        if mode != 'entry' or not got.isascii() or not hmac.compare_digest(token,got) or d>today:
             abort(400)
         entries = {k[2:]:v for k,v in request.form.items() if k.startswith('s_') and v}
         if any(k not in roster or v not in statuses for k,v in entries.items()):
             abort(400)
+        try:
+            validate_attendance_leave_changes(teachers_collection.database,school,day,entries)
+        except (ValueError,ArithmeticError) as exc:
+            flash(str(exc),'danger')
+            return redirect(url_for('attendance_bp.staff_attendance',mode=mode,date=day,type=kind))
         col.create_index([('school_id',1),('date',1),('staff_id',1)], unique=True)
         for k,v in entries.items():
             p = roster[k]
             col.update_one({'school_id':school,'date':day,'staff_id':k}, {'$set':{'name':p.get('name',''),'type':p.get('type',''),'status':v,'updated_by':session['user'],'updated_at':datetime.now(timezone.utc)}}, upsert=True)
-        flash(f'{len(entries)} staff attendance records saved.')
+        flash(f'{len(entries)} staff attendance records saved.','success')
         return redirect(url_for('attendance_bp.staff_attendance',mode=mode,date=day,type=kind))
     query = {'school_id':school,'date':{'$gte':start.isoformat(),'$lt':end.isoformat()} if mode=='monthly' else day}
     if kind: query['type']=kind

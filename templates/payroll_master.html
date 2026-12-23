@@ -1,3 +1,98 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salary Master</title><style>
-*{box-sizing:border-box}body{font:14px Arial;background:#f0f4fa;color:#24354a;margin:0;padding:20px}main{max-width:1100px;margin:auto}header{background:linear-gradient(120deg,#174c85,#6854bc);color:white;padding:20px;border-radius:12px}h1{margin:0 0 8px}section{background:white;padding:20px;border-radius:12px;margin-top:16px;overflow:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}label{font-weight:bold}input,select,textarea{display:block;width:100%;padding:10px;margin:6px 0;border:1px solid #ccd7e4;border-radius:7px;font:inherit}textarea{min-height:85px;resize:vertical}.remarks-field{display:block;margin-top:14px}.remarks-note{font-size:12px;font-weight:normal;color:#52667a}.remarks-cell{white-space:pre-wrap;overflow-wrap:anywhere;min-width:170px;max-width:320px;vertical-align:top}button{background:#087f75;color:white;border:0;padding:11px 22px;border-radius:7px;cursor:pointer}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #dce4ee}th{background:#eaf1fa}.error{color:#a11}.success{color:#087f45}a{color:#174c85}@media print{form,button{display:none}body{background:white;padding:0}}
-</style></head><body><main><header><h1>Salary Master</h1>{{school.get('school_name') or school.get('name') or 'School'}} | Session {{year}}</header><section>{% if error %}<p class="error">{{error}}</p>{% endif %}{% if saved %}<p class="success">Salary structure saved.</p>{% endif %}{% if roster %}<form method="get"><label>Staff<select name="staff_id" onchange="this.form.submit()">{% for id,p in roster.items() %}<option value="{{id}}" {% if id==sid %}selected{% endif %}>{{p.name}} — {{p.type}}</option>{% endfor %}</select></label><noscript><button>Load</button></noscript></form><form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="staff_id" value="{{sid}}"><div class="grid">{% for f,label in [('basic','Basic Salary'),('hra','HRA'),('allowance','Other Allowance'),('deduction','Fixed Deduction')] %}<label>{{label}} (₹)<input class="money" type="number" name="{{f}}" min="0" max="100000000" step="0.01" required value="{{'%.2f'|format(selected[f]/100)}}"></label>{% endfor %}<label>Salary Policy<select name="policy"><option value="fixed" {% if selected.policy=='fixed' %}selected{% endif %}>Fixed monthly</option><option value="attendance" {% if selected.policy=='attendance' %}selected{% endif %}>Attendance based</option></select></label></div><label class="remarks-field" for="remarks">Remarks (Allowance / Deduction Details)<textarea id="remarks" name="remarks" maxlength="1000" rows="3" placeholder="e.g. Conveyance allowance ₹1,000; PF deduction ₹1,500">{{selected.get('remarks') or ''}}</textarea><span class="remarks-note">Optional. Enter the explanation for other allowance and fixed deduction.</span></label><p>Gross: ₹<strong id="gross"></strong> | Net before attendance / advance: ₹<strong id="net"></strong></p><button>Save Salary</button></form>{% else %}<p>No active staff found. Add staff in Teachers &amp; Staff first.</p>{% endif %}</section><section><h2>Staff Salary List</h2><button onclick="window.print()">Print</button><table><tr><th>Name</th><th>Type</th><th>Gross (₹)</th><th>Fixed Deduction (₹)</th><th>Net (₹)</th><th>Remarks</th><th>Status</th></tr>{% for id,p in roster.items() %}{% set c=configs.get(id) %}<tr><td><a href="{{url_for('.master',staff_id=id)}}">{{p.name}}</a></td><td>{{p.type}}</td>{% if c %}{% set gross=c.basic+c.hra+c.allowance %}<td>{{'%.2f'|format(gross/100)}}</td><td>{{'%.2f'|format(c.deduction/100)}}</td><td>{{'%.2f'|format((gross-c.deduction)/100)}}</td><td class="remarks-cell">{{c.get("remarks") or "—"}}</td><td>Configured</td>{% else %}<td colspan="3">—</td><td>—</td><td>Pending setup</td>{% endif %}</tr>{% endfor %}</table></section></main><script>const fields=[...document.querySelectorAll('.money')];function calc(){if(!fields.length)return;const v=fields.map(x=>Math.round(Number(x.value||0)*100));const g=v[0]+v[1]+v[2];document.getElementById('gross').textContent=(g/100).toFixed(2);document.getElementById('net').textContent=((g-v[3])/100).toFixed(2)}fields.forEach(x=>x.addEventListener('input',calc));calc();</script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salary Master</title>
+<style>
+*{box-sizing:border-box}body{font:14px Arial,sans-serif;background:#f0f4fa;color:#24354a;margin:0;padding:20px}main{max-width:1220px;margin:auto}header{background:linear-gradient(120deg,#174c85,#6854bc);color:white;padding:20px;border-radius:12px}h1{margin:0 0 8px;font-size:24px}h2{font-size:18px;margin:0 0 14px}section{background:white;padding:20px;border-radius:12px;margin-top:16px;overflow:auto}label{font-weight:bold;display:block}input,select,textarea{display:block;width:100%;padding:10px;margin:6px 0 0;border:1px solid #ccd7e4;border-radius:7px;font:inherit;color:#24354a;background:white}input:focus,select:focus,textarea:focus{outline:2px solid #174c85;outline-offset:1px}textarea{min-height:85px;resize:vertical}.staff-select{max-width:520px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.panel{padding:18px;border:1px solid #d6e2f0;border-radius:10px;background:#f7faff;min-width:0}.panel.deductions{background:#fffaf2;border-color:#f0dfc6}.amount{color:#197348;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.computed{display:flex;flex-direction:column;justify-content:space-between}.computed output{display:block;padding:10px;margin-top:6px;border-radius:7px;background:#e6edf6;font-size:14px;font-weight:bold;color:#254463;min-height:37px;overflow-wrap:anywhere}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.summary div{background:#eef4fb;border:1px solid #d8e3ef;border-radius:9px;padding:13px;min-width:0}.summary span{display:block;font-weight:600;font-size:12px;margin-bottom:7px;color:#405871}.summary output{font-size:19px;font-weight:bold;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;display:block}.summary .net{background:#e5f5ec;color:#176443;border-color:#c5e9d3}.summary .deduct{color:#a64425}.subtotal{margin:16px 0 0;font-weight:bold;border-top:1px solid #dce4ee;padding-top:10px}.note{font-size:12px;color:#52667a;font-weight:normal;line-height:1.5;margin:8px 0 0}.remarks-field{margin-top:14px}.remarks-cell{white-space:pre-wrap;overflow-wrap:anywhere;min-width:160px;max-width:280px;vertical-align:top}button{background:#087f75;color:white;border:0;padding:11px 22px;border-radius:7px;cursor:pointer}button:hover{background:#06685f}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{text-align:left;padding:10px;border-bottom:1px solid #dce4ee}th{background:#eaf1fa}.error{color:#a11}.success{color:#087f45}a{color:#174c85}.policy{max-width:300px}.rate-control{grid-column:1/-1}.rate-control select{max-width:260px}[hidden]{display:none!important}@media(max-width:800px){.panels{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}body{padding:12px}section{padding:14px}}@media(max-width:420px){.grid{grid-template-columns:1fr}.summary{grid-template-columns:1fr}}@media print{form,button{display:none}body{background:white;padding:0}section{overflow:visible}table{font-size:11px}td,th{padding:5px}}
+</style></head><body><main>
+<header><h1>Employee Salary Master</h1>{{school.get('school_name') or school.get('name') or 'School'}} | Session {{year}}</header>
+<section>
+{% if error %}<p class="error" role="alert">{{error}}</p>{% endif %}{% if saved %}<p class="success" role="status">Salary structure saved.</p>{% endif %}
+{% if roster %}
+<form method="get" class="staff-select"><label>Staff<select name="staff_id" onchange="this.form.submit()">{% for id,p in roster.items() %}<option value="{{id}}" {% if id==sid %}selected{% endif %}>{{p.name}} — {{p.type}}</option>{% endfor %}</select></label><noscript><button type="submit">Load</button></noscript></form>
+<form method="post" id="salary-form">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="staff_id" value="{{sid}}"><input type="hidden" name="salary_schema" value="2">
+{% macro money(field, label, required=false) -%}
+<label>{{label}} (₹)<input type="number" name="{{field}}" min="0" max="100000000" step="0.01" inputmode="decimal" {% if required %}required{% endif %} value="{{values[field]}}"></label>
+{%- endmacro %}
+{% macro percent(field, label) -%}
+<label>{{label}} (%)<input type="number" name="{{field}}" min="0" max="1000" step="0.01" inputmode="decimal" value="{{values[field]}}"></label>
+{%- endmacro %}
+<div class="panels">
+<div class="panel">
+<h2>Earnings</h2>
+<div class="grid">
+{{money('basic','Basic Salary',true)}}
+{{percent('da_percent','DA')}}
+<div class="computed"><label for="da_amount">DA Amount (₹)</label><output id="da_amount">{{'%.2f'|format(selected.da/100)}}</output></div>
+<div class="computed"><label for="basic_da">Basic + DA (₹)</label><output id="basic_da">{{'%.2f'|format((selected.basic+selected.da)/100)}}</output></div>
+<label class="rate-control">HRA Calculation<select name="hra_mode" id="hra_mode"><option value="percent" {% if values.hra_mode=='percent' %}selected{% endif %}>Percentage of Basic</option><option value="fixed" {% if values.hra_mode=='fixed' %}selected{% endif %}>Fixed amount (existing salaries)</option></select></label>
+<div id="hra_rate_field">{{percent('hra_percent','HRA')}}</div>
+<div id="hra_fixed_field">{{money('hra_fixed','HRA Fixed Amount')}}</div>
+<div class="computed"><label for="hra_amount">HRA Amount (₹)</label><output id="hra_amount">{{'%.2f'|format(selected.hra/100)}}</output></div>
+{{money('special_allowance','Special Allowance')}}
+{{money('ta','T.A. (Travel Allowance)')}}
+{{money('other_allowance','Other Allowance')}}
+{{money('pf_school','PF Share (School)')}}
+</div><p class="note">DA and percentage HRA are calculated on Basic Salary. School PF is included in employer cost, not in employee cash earnings.</p>
+<p class="subtotal">Gross cash salary: ₹<output id="gross" class="amount">{{'%.2f'|format(selected.gross/100)}}</output></p>
+</div>
+<div class="panel deductions"><h2>Deductions</h2><div class="grid">
+{{money('epf_emp','E.P.F. (Employee)')}}
+{{money('income_tax','I. Tax (Income Tax)')}}
+{{money('cess','Cess')}}
+{{money('esi','E.S.I.')}}
+{{money('loan_emi','Loan EMI')}}
+{{money('other_deduction','Other / Fixed Deduction')}}
+</div><p class="subtotal">Total Deduction: ₹<output id="total_deduction" class="amount">{{'%.2f'|format(selected.deduction/100)}}</output></p>
+<p class="note">Enter applicable deductions manually. Existing fixed deductions are retained under Other / Fixed Deduction; avoid entering the same deduction twice.</p>
+</div></div>
+<div class="summary">
+<div><span>Gross Salary</span><output id="summary_gross">₹{{'%.2f'|format(selected.gross/100)}}</output></div>
+<div class="deduct"><span>Total Deduction</span><output id="summary_deduction">₹{{'%.2f'|format(selected.deduction/100)}}</output></div>
+<div class="net"><span>Net Salary (before attendance / advance)</span><output id="net">₹{{'%.2f'|format((selected.gross-selected.deduction)/100)}}</output></div>
+<div><span>School Cost (Gross + School PF)</span><output id="employer_cost">₹{{'%.2f'|format(selected.employer_cost/100)}}</output></div>
+</div>
+<div class="policy"><label>Salary Policy<select name="policy"><option value="fixed" {% if selected.policy=='fixed' %}selected{% endif %}>Fixed monthly</option><option value="attendance" {% if selected.policy=='attendance' %}selected{% endif %}>Attendance based</option></select></label><p class="note">Absent and half day deductions apply only under Attendance Based. Explicit LWP and leave exceeding annual CL/SL entitlement are unpaid under both policies.</p></div>
+<label class="remarks-field" for="remarks">Remarks (Allowance / Deduction Details)<textarea id="remarks" name="remarks" maxlength="1000" rows="3" placeholder="Optional remarks">{{selected.get('remarks') or ''}}</textarea></label>
+<p class="note" id="calc-note" aria-live="polite"></p><noscript><p class="note">Live calculation requires JavaScript. The server calculates and validates the amounts when you save.</p></noscript>
+<button type="submit" style="margin-top:14px">Save Salary</button>
+</form>
+{% else %}<p>No active staff found. Add staff in Teachers &amp; Staff first.</p>{% endif %}
+</section>
+<section><h2>Staff Salary List</h2><button type="button" onclick="window.print()">Print</button>
+<table><thead><tr><th>Name</th><th>Type</th><th>Basic</th><th>DA</th><th>HRA</th><th>Gross (₹)</th><th>PF Share (School)</th><th>Total Deduction</th><th>Net (₹)</th><th>Remarks</th><th>Status</th></tr></thead><tbody>
+{% for id,p in roster.items() %}{% set c=configs.get(id) %}<tr><td><a href="{{url_for('.master',staff_id=id)}}">{{p.name}}</a></td><td>{{p.type}}</td>{% if c %}{% for f in ['basic','da','hra','gross','pf_school','deduction'] %}<td>{{'%.2f'|format(c[f]/100)}}</td>{% endfor %}<td>{{'%.2f'|format((c.gross-c.deduction)/100)}}</td><td class="remarks-cell">{{c.get("remarks") or "—"}}</td><td>Configured</td>{% else %}<td colspan="7">—</td><td>—</td><td>Pending setup</td>{% endif %}</tr>{% endfor %}
+</tbody></table></section></main>
+<script>
+(() => {
+  const form = document.getElementById('salary-form');
+  if (!form) return;
+  const get = (name) => form.elements.namedItem(name);
+  const amount = (name) => {
+    const input = get(name);
+    const value = input.value.trim();
+    // Parse decimal strings into integer hundredths for deterministic rounding.
+    if (!/^\d+(?:\.\d*)?$/.test(value) && !/^\.\d+$/.test(value)) return 0;
+    const [whole, fraction=''] = value.split('.');
+    const n = Number(whole || '0') * 100 + Number((fraction + '00').slice(0,2)) + (Number(fraction[2] || '0') >= 5 ? 1 : 0);
+    return Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  };
+  const applyRate = (base, rate) => Math.floor((base * rate + 5000) / 10000);
+  const show = (id, value, rupee=false) => { document.getElementById(id).textContent = (rupee ? '₹' : '') + (value / 100).toFixed(2); };
+  const calc = () => {
+    const usePercent = get('hra_mode').value === 'percent';
+    document.getElementById('hra_rate_field').hidden = !usePercent;
+    document.getElementById('hra_fixed_field').hidden = usePercent;
+    get('hra_percent').disabled = !usePercent;
+    get('hra_fixed').disabled = usePercent;
+    const basic=amount('basic'), da=applyRate(basic,amount('da_percent'));
+    const hra=usePercent ? applyRate(basic,amount('hra_percent')) : amount('hra_fixed');
+    const gross=basic+da+hra+amount('special_allowance')+amount('ta')+amount('other_allowance');
+    const deductions=['epf_emp','income_tax','cess','esi','loan_emi','other_deduction'].reduce((a,f)=>a+amount(f),0);
+    show('da_amount',da);show('basic_da',basic+da);show('hra_amount',hra);show('gross',gross);
+    show('total_deduction',deductions);show('summary_gross',gross,true);show('summary_deduction',deductions,true);
+    show('net',Math.max(0,gross-deductions),true);show('employer_cost',gross+amount('pf_school'),true);
+    document.getElementById('calc-note').textContent = deductions > gross ? 'Total deductions cannot exceed gross salary.' : '';
+  };
+  form.addEventListener('input',calc); form.addEventListener('change',calc); calc();
+})();
+</script></body></html>

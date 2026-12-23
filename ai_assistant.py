@@ -268,6 +268,7 @@ def attendance_report(q,today,scope,students,c,sec,staff):
     aliases={"p":"P","present":"P","a":"A","absent":"A","l":"L","leave":"L","hd":"HD","half day":"HD","h":"H","holiday":"H"}
     teacher_only=bool(re.search(r"\bteachers?\b",q)) and not re.search(r"\bstaff\b",q)
     if staff:
+        aliases.update({"cl":"L","sl":"L","lwp":"L","casual leave":"L","sick leave":"L","leave without pay":"L"})
         if c or sec:raise QueryError("Staff attendance is school-wide; class filters are for student attendance.")
         rows=staff_roster(scope,day,teacher_only)
         roster={str(x["_id"]):x.get("name") or x.get("teacher_name") or "Name unavailable" for x in rows}

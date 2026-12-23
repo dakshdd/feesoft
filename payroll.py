@@ -3,6 +3,9 @@ from db import school_db, teachers_collection, get_school
 from fee_entry import scope, cents, IST
 from datetime import datetime
 import secrets
+from payroll_salary import (AMOUNT_INPUTS, RATE_INPUTS, parse_salary, salary_snapshot,
+                            form_values, monthly_net)
+from staff_leave import STAFF_STATUSES, payroll_leave
 
 payroll_bp = Blueprint('payroll_bp', __name__)
 FIELDS = ('basic','hra','allowance','deduction')
@@ -22,8 +25,9 @@ def master():
         try:
             sid = request.form.get('staff_id','')
             if sid not in roster: raise ValueError('Select active staff')
-            v = {f:cents(request.form.get(f,'')) for f in FIELDS}
-            if v['basic'] <= 0 or v['deduction'] > sum(v[f] for f in FIELDS[:3]): raise ValueError('Invalid salary or deduction')
+            if request.form.get('salary_schema') != '2':
+                raise ValueError('Reload Salary Master before saving the updated salary structure.')
+            v = parse_salary(request.form)
             policy = request.form.get('policy','')
             if policy not in ('fixed','attendance'): raise ValueError('Invalid policy')
             remarks = request.form.get('remarks','').strip()
@@ -39,10 +43,15 @@ def master():
     if selected is None:
         try: basic = cents(str(roster.get(sid,{}).get('salary') or 0))
         except (ValueError,ArithmeticError): basic = 0
-        selected = dict(basic=basic,hra=0,allowance=0,deduction=0,policy='fixed',remarks='')
+        selected = dict(salary_schema=2,basic=basic,hra=0,allowance=0,deduction=0,hra_mode='percent',policy='fixed',remarks='')
+    values = form_values(selected)
+    selected = {**selected, **salary_snapshot(selected)}
     if request.method == 'POST' and error:
-        selected = {**selected,'remarks':request.form.get('remarks','').strip()}
-    return render_template('payroll_master.html',school=get_school(k['school_id']),year=k['academic_session'],roster=roster,configs=configs,sid=sid,selected=selected,fields=FIELDS,csrf=token,error=error,saved=request.args.get('saved'))
+        selected = {**selected,'remarks':request.form.get('remarks','').strip(),
+                    'policy':request.form.get('policy','fixed')}
+        values = {**values, **{f:request.form.get(f,'') for f in (*AMOUNT_INPUTS,*RATE_INPUTS,'hra_mode')}}
+    display_configs = {sid_: {**r,**salary_snapshot(r)} for sid_,r in configs.items()}
+    return render_template('payroll_master.html',school=get_school(k['school_id']),year=k['academic_session'],roster=roster,configs=display_configs,sid=sid,selected=selected,values=values,csrf=token,error=error,saved=request.args.get('saved'))
 
 from datetime import date
 from calendar import monthrange
@@ -61,7 +70,8 @@ def work(kind):
     year=int(k['academic_session'][:4]); start=f'{year}-04-01'; end=f'{year+1}-03-31'
     today=max(start,min(end,datetime.now(IST).date().isoformat()))
     token=session.setdefault('payroll_csrf',secrets.token_urlsafe(32))
-    month=request.values.get('month',today[:7]); sid=request.values.get('staff_id','')
+    values=request.form if request.method=='POST' else request.values
+    month=values.get('month',today[:7]); sid=values.get('staff_id','')
     try:
         first=date.fromisoformat(month+'-01'); days=monthrange(first.year,first.month)[1]; last=first.replace(day=days).isoformat()
         if not start<=first.isoformat()<=end: raise ValueError()
@@ -83,15 +93,26 @@ def work(kind):
                 if p.get('status')=='Inactive' or (p.get('joining_date') and str(p['joining_date'])[:10]>last): raise ValueError('Staff not eligible')
                 c=configs.get(sid)
                 if not c: raise ValueError('Save Salary Master first')
-                gross=sum(c[f] for f in FIELDS[:3]); counts=dict.fromkeys(('P','A','L','HD','H'),0)
+                # A generated salary record is a frozen snapshot, including past
+                # leave allocation and payments. Reopening Generate is a no-op.
+                if salaries.find_one({'_id':ident,**k},{'_id':1}):
+                    return redirect(url_for('.work',kind=kind,month=month,staff_id=sid,saved=1))
+                snapshot=salary_snapshot(c); gross=snapshot['gross']; counts=dict.fromkeys(STAFF_STATUSES,0)
                 for r in school_db.staff_attendance.find({'school_id':k['school_id'],'staff_id':sid,'date':{'$gte':first.isoformat(),'$lte':last}}):
                     if r.get('status') in counts: counts[r['status']]+=1
-                loss=0
+                leave=payroll_leave(school_db,k,sid,first.isoformat(),last)
+                if (counts['CL'],counts['SL'],counts['LWP'])!=(leave['cl_taken'],leave['sl_taken'],leave['lwp']):
+                    raise ValueError('Conflicting leave records. Review staff attendance before generating salary.')
+                # Explicit unpaid leave (LWP and exceeded CL/SL) deducts for both
+                # policies. Absent/half day retain the previous attendance-only rule.
+                loss_days=Decimal(leave['unpaid_leave_days'])
                 if c['policy']=='attendance':
                     if not sum(counts.values()): raise ValueError('No attendance marked; review attendance first')
-                    loss=int((Decimal(gross)*(Decimal(counts['A'])+Decimal(counts['HD'])/2)/days).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
-                net=max(0,gross-c['deduction']-loss)
-                salaries.update_one({'_id':ident},{'$setOnInsert':{**k,'staff_id':sid,'staff_name':p.get('name',''),'month':month,**{f:c[f] for f in FIELDS},'policy':c['policy'],'attendance':counts,'attendance_deduction':loss,'gross':gross,'net':net,'created_by':session['user'],'created_at_ist':now}},upsert=True)
+                    loss_days+=Decimal(counts['A'])+Decimal(counts['HD'])/2
+                loss=int((Decimal(gross)*loss_days/days).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
+                leave['salary_loss_days']=str(loss_days)
+                net=monthly_net(snapshot,loss)
+                salaries.update_one({'_id':ident},{'$setOnInsert':{**k,'staff_id':sid,'staff_name':p.get('name',''),'month':month,**snapshot,'policy':c['policy'],'remarks':c.get('remarks',''),'attendance':counts,'leave_snapshot':leave,'attendance_deduction':loss,'gross':gross,'net':net,'created_by':session['user'],'created_at_ist':now}},upsert=True)
             elif kind in ('advance','payment'):
                 sal=salaries.find_one({'_id':ident,**k})
                 if not sal: raise ValueError('Generate salary first')
@@ -120,6 +141,21 @@ def work(kind):
     if sid: q['staff_id']=sid
     rows=[]
     for r in salaries.find(q).sort([('month',1),('staff_name',1)]):
+        r = {**r,**salary_snapshot(r)}
         r['payments']=paid(r['staff_id'],r['month']); r['paid']=sum(x['amount_paise'] for x in r['payments']); r['balance']=r['net']-r['paid']
         if kind!='pending' or r['balance']>0: rows.append(r)
-    return render_template('payroll_work.html',kind=kind,title=PAGES[kind],school=get_school(k['school_id']),year=k['academic_session'],month=month,start=start,end=end,today=today,roster=roster,sid=sid,rows=rows,csrf=token,error=error,saved=request.args.get('saved'),modes=MODES)
+    # Server-sourced balances for the payment form. Include every roster employee
+    # for the selected month even if the report is filtered to a single employee.
+    # POST still rechecks the exact outstanding balance before and inside the lock.
+    payment_balances={}
+    if kind=='payment' and roster:
+        all_staff=list(roster)
+        pay_totals={}
+        for e in expenses.find({**k,'payroll_month':month,'payroll_staff':{'$in':all_staff},
+                                'is_cancelled':{'$ne':True}}, {'payroll_staff':1,'amount_paise':1}):
+            staff=e['payroll_staff']
+            pay_totals[staff]=pay_totals.get(staff,0)+e['amount_paise']
+        for sal in salaries.find({**k,'month':month,'staff_id':{'$in':all_staff}},
+                                 {'staff_id':1,'net':1}):
+            payment_balances[sal['staff_id']]=sal['net']-pay_totals.get(sal['staff_id'],0)
+    return render_template('payroll_work.html',kind=kind,title=PAGES[kind],school=get_school(k['school_id']),year=k['academic_session'],month=month,start=start,end=end,today=today,roster=roster,sid=sid,rows=rows,csrf=token,error=error,saved=request.args.get('saved'),modes=MODES,payment_balances=payment_balances)
