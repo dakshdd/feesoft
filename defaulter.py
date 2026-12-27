@@ -1,8 +1,28 @@
 from flask import Blueprint, render_template, request, abort
 from fee_entry import col, scope, ledger, MONTHS, YEAR, get_school
 from urllib.parse import quote
+from collections import defaultdict
 
 defaulter_bp = Blueprint("defaulter_bp", __name__)
+
+
+# Use the active-session fee snapshots, not a hard-coded list of fee heads.
+def fee_head_catalog(query):
+    heads = {}
+    for student in col.find(query, {"fee_heads": 1, "_id": 0}):
+        for key, config in (student.get("fee_heads") or {}).items():
+            heads.setdefault(key, str(config.get("name") or key))
+    heads.pop("previous_pending", None)
+    return {"previous_pending": "Previous Session Dues", **dict(sorted(heads.items(), key=lambda item: item[1].casefold()))}
+
+
+def outstanding_by_head(rows, periods, head):
+    totals = defaultdict(int)
+    for period in periods:
+        for key, amount in rows.get(period, {}).items():
+            if not head or key == head:
+                totals[key] += amount
+    return dict(totals)
 
 
 @defaulter_bp.route("/report", methods=["GET", "POST"])
@@ -10,6 +30,7 @@ def defaulter_report():
 
     query = scope()
     school = get_school(query["school_id"]) or {}
+    catalog = fee_head_catalog(query)
 
     if request.method == "POST":
 
@@ -17,7 +38,10 @@ def defaulter_report():
         sec = request.form.get("section", "").strip()
         month = request.form.get("month", "").strip()
 
-        if month not in MONTHS:
+        head = request.form.get("fee_head", "").strip()
+        if head and head not in catalog:
+            abort(400, "Invalid fee head")
+        if month != "all" and month not in MONTHS:
             abort(400, "Invalid month")
 
         if cls:
@@ -39,25 +63,29 @@ def defaulter_report():
             "pending": 0
         }
 
-        index = MONTHS.index(month)
+        all_months = month == "all"
+        month_label = "All Months (Full Session)" if all_months else month
+        selected_periods = MONTHS if all_months else [month]
+        earlier_periods = [] if all_months else MONTHS[:MONTHS.index(month)]
+        head_totals = defaultdict(int)
+        report_heads = {k: v for k, v in catalog.items() if not head or k == head}
 
         for s in col.find(query).sort("student_name", 1):
 
             try:
                 rows = ledger(s)
 
-                previous_session = sum(
-                    rows.get("Previous Pending", {}).values()
-                )
-
-                previous_months = sum(
-                    sum(rows.get(m, {}).values())
-                    for m in MONTHS[:index]
-                )
-
-                selected_month = sum(
-                    rows.get(month, {}).values()
-                )
+                session_heads = outstanding_by_head(rows, ["Previous Pending"], head)
+                earlier_heads = outstanding_by_head(rows, earlier_periods, head)
+                selected_heads = outstanding_by_head(rows, selected_periods, head)
+                previous_session = sum(session_heads.values())
+                previous_months = sum(earlier_heads.values())
+                selected_month = sum(selected_heads.values())
+                by_head = defaultdict(int)
+                for bucket in (session_heads, earlier_heads, selected_heads):
+                    for key, amount in bucket.items():
+                        by_head[key] += amount
+                        report_heads.setdefault(key, catalog.get(key, key))
 
             except (ValueError, ArithmeticError, KeyError) as e:
                 errors.append(
@@ -103,12 +131,13 @@ def defaulter_report():
                 f"Fee reminder for {s.get('student_name', '')}\n"
                 f"Admission No: {s.get('adm_code', '')}\n"
                 f"Session: {YEAR}\n"
-                f"Month: {month}\n\n"
+                f"Period: {month_label}\n"
+                f"Fee Head: {catalog.get(head, 'All Fee Heads')}\n\n"
                 f"Previous Session Pending: "
                 f"Rs. {previous_session / 100:.2f}\n"
                 f"Previous Months Pending: "
                 f"Rs. {previous_months / 100:.2f}\n"
-                f"Selected Month Pending: "
+                f"Selected Period Pending: "
                 f"Rs. {selected_month / 100:.2f}\n"
                 f"Total Pending: Rs. {pending / 100:.2f}\n\n"
                 f"Kindly deposit the outstanding fee.\n"
@@ -134,6 +163,7 @@ def defaulter_report():
                 "previous": previous_months,
                 "selected": selected_month,
                 "pending": pending,
+                "heads": dict(by_head),
                 "whatsapp_url": whatsapp_url
             })
 
@@ -141,6 +171,8 @@ def defaulter_report():
             totals["previous"] += previous_months
             totals["selected"] += selected_month
             totals["pending"] += pending
+            for key, amount in by_head.items():
+                head_totals[key] += amount
 
         return render_template(
             "defaulter_report.html",
@@ -148,7 +180,11 @@ def defaulter_report():
             year=YEAR,
             class_name=cls,
             section=sec,
-            month=month,
+            month=month_label,
+            selected_heading="Full Session Pending" if all_months else f"{month} Pending",
+            fee_head_label=catalog.get(head, "All Fee Heads"),
+            report_heads=report_heads,
+            head_totals=dict(head_totals),
             defaulters=defaulters,
             total_defaulters=len(defaulters),
             totals=totals,
@@ -172,5 +208,6 @@ def defaulter_report():
         year=YEAR,
         classes=classes,
         sections=sections,
-        months=MONTHS
+        months=MONTHS,
+        fee_heads=catalog
     )

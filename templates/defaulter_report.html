@@ -63,10 +63,10 @@
 
         th,
         td {
-            padding: 7px;
+            padding: 4px 3px;
             text-align: center;
             border: 1px solid #ddd;
-            font-size: 12px;
+            font-size: 11px;
             overflow-wrap: anywhere;
         }
 
@@ -173,8 +173,8 @@
 
             th,
             td {
-                font-size: 9px;
-                padding: 4px;
+                font-size: 8px;
+                padding: 2px;
             }
 
             th {
@@ -190,6 +190,8 @@
             .table-wrap {
                 overflow: visible;
             }
+            table { table-layout: auto; }
+            .amount { white-space: normal; overflow-wrap: anywhere; }
 
             thead {
                 display: table-header-group;
@@ -237,7 +239,8 @@
 
         &nbsp; | &nbsp;
 
-        Month: <b>{{ month }}</b>
+        Period: <b>{{ month }}</b> | Fee Head: <b>{{ fee_head_label }}</b>
+        <div>Fee-head columns show the same outstanding total broken down by head (not additional dues).</div>
 
     </div>
 
@@ -273,7 +276,8 @@
                     <th>Mobile</th>
                     <th>Previous Session</th>
                     <th>Previous Months</th>
-                    <th>{{ month }} Pending</th>
+                    <th>{{ selected_heading }}</th>
+                    {% for key, name in report_heads.items() %}<th title="{{ name }}">{{ name }}</th>{% endfor %}
                     <th>Total Pending</th>
                     <th class="no-print">WhatsApp</th>
 
@@ -311,6 +315,7 @@
                         {{ "%.2f"|format(s.selected / 100) }}
                     </td>
 
+                    {% for key in report_heads %}<td class="amount">{{ "%.2f"|format(s.heads.get(key, 0) / 100) }}</td>{% endfor %}
                     <td class="amount pending">
                         {{ "%.2f"|format(s.pending / 100) }}
                     </td>
@@ -336,7 +341,7 @@
                 {% else %}
 
                 <tr>
-                    <td colspan="10">
+                    <td colspan="{{ 10 + report_heads|length }}">
                         No defaulters found in successfully calculated records.
                     </td>
                     <td class="no-print"></td>
@@ -360,6 +365,7 @@
                         {{ "%.2f"|format(totals.selected / 100) }}
                     </td>
 
+                    {% for key in report_heads %}<td class="amount">{{ "%.2f"|format(head_totals.get(key, 0) / 100) }}</td>{% endfor %}
                     <td class="amount pending">
                         {{ "%.2f"|format(totals.pending / 100) }}
                     </td>

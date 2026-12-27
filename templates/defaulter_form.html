@@ -105,7 +105,7 @@
                 {% endfor %}
             </select>
 
-            <label>Month:</label>
+            <label>Outstanding up to Month:</label>
 
             <select name="month" required>
 
@@ -113,6 +113,16 @@
                 <option value="{{ m }}">{{ m }}</option>
                 {% endfor %}
 
+                <option value="all">All Months (Full Session)</option>
+            </select>
+
+            <small>Includes earlier outstanding dues. Full Session includes future scheduled fees.</small>
+            <label for="fee_head">Fee Head:</label>
+            <select id="fee_head" name="fee_head">
+                <option value="">All Fee Heads</option>
+                {% for key, name in fee_heads.items() %}
+                <option value="{{ key }}">{{ name }}</option>
+                {% endfor %}
             </select>
 
             <button type="submit">
