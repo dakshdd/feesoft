@@ -135,6 +135,8 @@ def ledger_home():
                     else month
                 ),
                 "heads": original,
+                "paid_heads": paid_heads,
+                "pending_heads": balances,
                 "total": total,
                 "paid": paid,
                 "balance": remaining,
@@ -486,6 +488,7 @@ th {
 
 
 <h3>Month Wise Fee Details</h3>
+<p>Each fee head shows its original amount, amount paid and outstanding balance.</p>
 
 <div class="table-wrap">
 
@@ -520,6 +523,7 @@ th {
 
             <td>
                 {{'%.2f'|format(r.heads.get(k,0)/100)}}
+                {% if r.heads.get(k,0)>0 %}<div style="font-size:11px;line-height:1.4;white-space:nowrap"><span style="color:#076b39">Paid {{'%.2f'|format(r.paid_heads.get(k,0)/100)}}</span><br><span style="color:#9a3412">Due {{'%.2f'|format(r.pending_heads.get(k,0)/100)}}</span></div>{% endif %}
             </td>
 
             {% endfor %}

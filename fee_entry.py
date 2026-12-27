@@ -362,6 +362,39 @@ def selection_breakdown(rows, requested):
         parts[key]+=sum(rows[m].values())
     return selected,parts
 
+def head_payment_plan(rows, form):
+    """Validate explicit month/head amounts against the fresh, locked ledger.
+    Amounts are integer paise; no implicit earlier-month allocation in this mode.
+    """
+    allocation = {}
+    fields = [key for key in form if key.startswith("head_amount:")]
+    if not fields:
+        raise ValueError("Select at least one fee head.")
+    for field in fields:
+        pieces = field.split(":", 2)
+        if len(pieces) != 3 or len(form.getlist(field)) != 1:
+            raise ValueError("Invalid or duplicate fee head selection.")
+        _, month, head = pieces
+        outstanding = rows.get(month, {}).get(head, 0)
+        raw = form.get(field)
+        if not isinstance(raw,str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2}", raw) or len(raw)>20:
+            raise ValueError("Enter a valid amount with at most two decimal places.")
+        value = Decimal(raw)
+        if not value.is_finite() or value <= 0 or value * 100 != (value * 100).to_integral_value():
+            raise ValueError("Enter a positive amount with at most two decimal places.")
+        amount = cents(value)
+        if amount <= 0 or amount > outstanding:
+            raise ValueError("Fee head amount exceeds the current outstanding. Reload and retry.")
+        allocation.setdefault(month, {})[head] = amount
+    # Preserve the ledger's month/head order regardless of browser request order.
+    allocation = {m: {h: allocation[m][h] for h in heads if h in allocation[m]}
+                  for m, heads in rows.items() if m in allocation}
+    parts = {"session": 0, "previous": 0, "selected": 0}
+    for m, heads in allocation.items():
+        parts["session" if m == "Previous Pending" else "selected"] += sum(heads.values())
+    return allocation, parts
+
+
 def balance(rows): return sum(sum(r.values()) for r in rows.values())
 def fine(m):
     if m not in MONTHS:return 0
@@ -399,31 +432,76 @@ timer=setTimeout(async()=>{try{const u=new URL({{url_for('.live_student_search')
 {% if s %}<img src="{{url_for('.student_photo',adm_code=s.adm_code)}}" onerror="this.style.display='none'"><h3>{{s.student_name}} — {{s.class}} {{s.sec}}</h3>
 <p>Annual fee ₹{{'%.2f'|format(s.total_fee)}} | Annual discount ₹{{s.discount or 0}} | Previous session outstanding ₹{{"%.2f"|format(rows["Previous Pending"].values()|sum /100)}} | Balance ₹{{'%.2f'|format(bal/100)}}</p>
 <form method="post" action="{{url_for('.receive_payment')}}"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="token" value="{{token}}"><input type="hidden" name="adm_code" value="{{s.adm_code}}">
-<table><tr><th>Select</th><th>Month</th>{% for k,n in labels.items() %}<th>{{n}}</th>{% endfor %}<th>Outstanding</th></tr>
-{% for m,r in rows.items() %}{% set total=r.values()|sum %}<tr><td><input type="checkbox" name="months" value="{{m}}" data-due="{{total}}" data-fine="{{fines[m]}}" {% if not total %}disabled{% endif %}></td><td>{{"Previous Session Dues" if m=="Previous Pending" else m}}</td>{% for k in labels %}<td>{{'%.2f'|format(r.get(k,0)/100)}}</td>{% endfor %}<td>{{'%.2f'|format(total/100)}}</td></tr>{% endfor %}</table>
-<div style="background:#eef5ff;padding:12px;border-radius:8px"><p>Previous Session Dues: ₹<output id="sessionDue">0.00</output> | Previous Months Dues: ₹<output id="previousDue">0.00</output> | Selected Months Fee: ₹<output id="selectedDue">0.00</output></p><b>Total Payable: ₹<output id="due">0.00</output></b><p>Earlier outstanding is included automatically and paid first.</p></div><label>Paid ₹<input id="amount" name="amount" type="number" min=".01" step=".01" required></label><label>Late fine ₹<input id="fine" name="fine" type="number" min="0" step=".01" value="0" required></label><select name="mode" id="paymentMode"><option>Cash</option><option>Online</option><option>Cheque</option><option>UPI</option></select>
+<input type="hidden" name="fee_version" value="{{s.get('fee_version',0)}}"><input type="hidden" name="academic_session" value="{{year}}"><input type="hidden" name="student_record" value="{{s._id}}">
+<label for="collectionType"><b>Payment selection</b></label>
+<select id="collectionType" name="collection_type"><option value="month">Month Wise (existing)</option><option value="head">Head Wise / Partial</option></select>
+<p id="selectionHint">Earlier outstanding is included automatically and paid first.</p>
+<style>.fee-grid{overflow-x:auto}.fee-grid th,.fee-grid td{white-space:nowrap}.fee-grid td:not(:nth-child(2)){text-align:right}.head-control{display:block;margin-top:3px}.head-control[hidden],.month-control[hidden],.head-amount[hidden],.head-row[hidden]{display:none!important}.head-amount{width:85px;box-sizing:border-box;padding:4px;margin:2px 0}.head-control input[type=checkbox]{margin:3px;vertical-align:middle}.fee-grid td:has(.head-check:checked){background:#e9f8ef}.fee-grid input:invalid{outline:1px solid #b91c1c}.fee-grid .month-control{text-align:center}</style>
+<div class="fee-grid"><table><tr><th>Select</th><th>Month</th>{% for k,n in labels.items() %}<th>{{n}}</th>{% endfor %}<th>Outstanding</th></tr>
+{% for m,r in rows.items() %}{% set total=r.values()|sum %}<tr><td><input class="month-control" type="checkbox" name="months" value="{{m}}" data-due="{{total}}" data-fine="{{fines[m]}}" {% if not total %}disabled{% endif %}><input type="checkbox" class="head-row" data-month="{{m}}" aria-label="Select all fees for {{m}}" hidden disabled></td><td>{{"Previous Session Dues" if m=="Previous Pending" else m}}</td>{% for k,n in labels.items() %}{% set v=r.get(k,0) %}<td>{{'%.2f'|format(v/100)}}{% if v>0 %}<span class="head-control" hidden><input type="checkbox" class="head-check" aria-label="Select {{m}} {{n}}" data-month="{{m}}" data-fine="{{fines[m]}}" data-due="{{v}}" disabled><input type="number" class="head-amount" name="head_amount:{{m}}:{{k}}" aria-label="Pay amount for {{m}} {{n}}" min="0.01" max="{{'%.2f'|format(v/100)}}" step="0.01" value="{{'%.2f'|format(v/100)}}" disabled hidden></span>{% endif %}</td>{% endfor %}<td>{{'%.2f'|format(total/100)}}</td></tr>{% endfor %}</table></div>
+<div style="background:#eef5ff;padding:12px;border-radius:8px"><p>Previous Session Dues: ₹<output id="sessionDue">0.00</output> | Previous Months Dues: ₹<output id="previousDue">0.00</output> | Selected Fee: ₹<output id="selectedDue">0.00</output></p><b>Total Payable: ₹<output id="due">0.00</output></b><p>Session balance after payment (excluding late fine): ₹<output id="remainingDue">{{'%.2f'|format(bal/100)}}</output></p><p id="feeHint">Earlier outstanding is included automatically and paid first.</p></div><label>Paid ₹<input id="amount" name="amount" type="number" min=".01" step=".01" required></label><label>Late fine ₹<input id="fine" name="fine" type="number" min="0" step=".01" value="0" required></label><select name="mode" id="paymentMode"><option>Cash</option><option>Online</option><option>Cheque</option><option>UPI</option></select>
 <span id="referenceFields" hidden><label id="referenceLabel" for="paymentReference">Transaction Number</label><input id="paymentReference" name="payment_reference" maxlength="80" disabled></span>
 <span id="chequeFields" hidden><label>Cheque Number<input name="cheque_number" maxlength="40" disabled></label><label>Cheque Date<input type="date" name="cheque_date" disabled></label><label>Bank Name<input name="bank_name" maxlength="100" disabled></label><label>Branch Name<input name="branch_name" maxlength="100" disabled></label></span>
 <script>(()=>{const mode=document.getElementById('paymentMode');function update(){const ref=['Online','UPI'].includes(mode.value),ch=mode.value==='Cheque';document.getElementById('referenceLabel').textContent=mode.value==='UPI'?'UPI Transaction Number':'Transaction Number';for(const [id,active] of [['referenceFields',ref],['chequeFields',ch]]){const el=document.getElementById(id);el.hidden=!active;el.querySelectorAll('input').forEach(x=>{x.disabled=!active;x.required=active&&x.name!=='branch_name';});}}mode.addEventListener('change',update);update();})();</script><input name="remark" placeholder="Remark">{% if module_allowed('fee_entry_bp','add') %}<button>Save Payment</button>{% else %}<p>View only — saving is not permitted.</p>{% endif %}</form>
 <script>
+(()=>{
 const boxes=[...document.querySelectorAll('[name=months]')], order={{rows.keys()|list|tojson}};
+const type=document.getElementById('collectionType'), amount=document.getElementById('amount'), fine=document.getElementById('fine');
+const checks=[...document.querySelectorAll('.head-check')], rowChecks=[...document.querySelectorAll('.head-row')], totalBalance={{bal|tojson}};
+const rupees=v=>(v/100).toFixed(2);
+function updateRemaining(){const paid=Math.round(Number(amount.value)*100)||0;document.getElementById('remainingDue').value=rupees(Math.max(0,totalBalance-paid));}
+function syncRows(){
+ for(const row of rowChecks){
+   const matching=checks.filter(x=>x.dataset.month===row.dataset.month);
+   row.checked=matching.length>0&&matching.every(x=>x.checked);
+   row.indeterminate=!row.checked&&matching.some(x=>x.checked);
+ }
+}
 function updateDue(){
- const chosen=boxes.filter(x=>x.checked), last=Math.max(-1,...chosen.filter(x=>x.value!=='Previous Pending').map(x=>order.indexOf(x.value)));
+ syncRows();
  let sessionDue=0,previousDue=0,selectedDue=0,f=0;
- for(const x of boxes){
- if(x.disabled)continue;
- const earlier=last>=0&&order.indexOf(x.value)<last;
- if(!x.checked&&!earlier)continue;
- const d=Number(x.dataset.due);
- if(x.value==='Previous Pending')sessionDue+=d;else if(x.checked)selectedDue+=d;else previousDue+=d;
- f+=Number(x.dataset.fine);
+ if(type.value==='head'){
+   const fineMonths=new Map();
+   for(const x of checks){
+     if(!x.checked)continue;
+     const input=x.parentElement.querySelector('.head-amount');
+     if(!input.checkValidity())continue;
+     const d=Math.round(Number(input.value)*100);
+     if(x.dataset.month==='Previous Pending')sessionDue+=d;else selectedDue+=d;
+     fineMonths.set(x.dataset.month,Number(x.dataset.fine));
+   }
+   f=[...fineMonths.values()].reduce((a,b)=>a+b,0);
+ }else{
+   const chosen=boxes.filter(x=>x.checked), last=Math.max(-1,...chosen.filter(x=>x.value!=='Previous Pending').map(x=>order.indexOf(x.value)));
+   for(const x of boxes){
+     if(x.disabled)continue;
+     const earlier=last>=0&&order.indexOf(x.value)<last;
+     if(!x.checked&&!earlier)continue;
+     const d=Number(x.dataset.due);
+     if(x.value==='Previous Pending')sessionDue+=d;else if(x.checked)selectedDue+=d;else previousDue+=d;
+     f+=Number(x.dataset.fine);
+   }
  }
  const total=sessionDue+previousDue+selectedDue;
- for(const [id,v] of Object.entries({sessionDue,previousDue,selectedDue,due:total}))document.getElementById(id).value=(v/100).toFixed(2);
- document.getElementById('amount').value=(total/100).toFixed(2);
- document.getElementById('fine').value=(f/100).toFixed(2);
+ for(const [id,v] of Object.entries({sessionDue,previousDue,selectedDue,due:total}))document.getElementById(id).value=rupees(v);
+ amount.value=rupees(total);amount.max=rupees(total);fine.value=rupees(f);updateRemaining();
+}
+function switchType(){
+ const head=type.value==='head';
+ document.querySelectorAll('.month-control').forEach(x=>x.hidden=head);
+ boxes.forEach(x=>{x.disabled=head||Number(x.dataset.due)===0;});
+ rowChecks.forEach(row=>{row.hidden=!head;row.disabled=!head||!checks.some(x=>x.dataset.month===row.dataset.month);});
+ checks.forEach(x=>{x.disabled=!head;x.parentElement.hidden=!head;const input=x.parentElement.querySelector('.head-amount');input.hidden=!head||!x.checked;input.disabled=input.hidden;input.required=!input.disabled;});
+ amount.readOnly=head;
+ document.getElementById('selectionHint').textContent=head?'Tick the exact fee heads to pay. Edit any selected amount for partial payment.':'Earlier outstanding is included automatically and paid first.';
+ document.getElementById('feeHint').textContent=head?'Only ticked amounts are collected. Unticked or partially paid fees remain in their original months. Existing late fine is calculated once per selected month for this receipt and remains editable.':'Earlier outstanding is included automatically and paid first.';
+ updateDue();
 }
 boxes.forEach(x=>x.addEventListener('change',updateDue));
+checks.forEach(x=>{const input=x.parentElement.querySelector('.head-amount');x.addEventListener('change',()=>{input.disabled=!x.checked;input.hidden=!x.checked;input.required=x.checked;updateDue();});input.addEventListener('input',updateDue);});
+rowChecks.forEach(row=>row.addEventListener('change',()=>{const select=row.checked;for(const x of checks.filter(x=>x.dataset.month===row.dataset.month)){x.checked=select;const input=x.parentElement.querySelector('.head-amount');input.disabled=!select;input.hidden=!select;input.required=select;}updateDue();}));
+type.addEventListener('change',switchType);amount.addEventListener('input',updateRemaining);switchType();
+})();
 </script>{% endif %}
 """
 @fee_entry_bp.route("/student-photo/<adm_code>")
@@ -459,11 +537,23 @@ def receive_payment_locked(adm,s):
         for t in s.get("fee_payments",[]):
             if t["token"]==token:return payment_saved(t["receipt_no"],adm)
         rows=ledger(s)
-        selected,parts=selection_breakdown(rows,request.form.getlist("months"))
-        due=sum(sum(rows[m].values()) for m in selected)
+        collection_type=request.form.get("collection_type","month")
+        if collection_type not in ("month","head"):
+            raise ValueError("Invalid payment selection")
+        if collection_type=="head":
+            if request.form.get("academic_session")!=active_year() or request.form.get("fee_version")!=str(s.get("fee_version",0)) or request.form.get("student_record")!=str(s["_id"]):
+                raise ValueError("Student ledger or academic session changed. Reload before retrying.")
+            allocation,parts=head_payment_plan(rows,request.form)
+            selected=list(allocation)
+            due=sum(sum(h.values()) for h in allocation.values())
+        else:
+            if any(k.startswith("head_amount:") for k in request.form):
+                raise ValueError("Choose Head Wise payment to submit individual amounts.")
+            selected,parts=selection_breakdown(rows,request.form.getlist("months"))
+            due=sum(sum(rows[m].values()) for m in selected)
         paid=cents(request.form.get("amount"));late=cents(request.form.get("fine"))
         mode=request.form.get("mode")
-        if not 0<paid<=due or mode not in ("Cash","Online","Cheque","UPI"):raise ValueError("Invalid payment")
+        if not 0<paid<=due or mode not in ("Cash","Online","Cheque","UPI") or (collection_type=="head" and paid!=due):raise ValueError("Invalid payment")
         details={}
         if mode in ("Online","UPI"):
             ref=request.form.get("payment_reference","").strip()
@@ -475,12 +565,18 @@ def receive_payment_locked(adm,s):
                 if len(value)>limit or (not value and key!="branch_name"):raise ValueError("Enter valid "+key.replace("_"," "))
                 details[key]=value
             date.fromisoformat(details["cheque_date"])
-        left=paid;allocation={};heads={}
-        for m in selected:
-            allocation[m]={}
-            for k,v in rows[m].items():
-                part=min(left,v);left-=part
-                if part:allocation[m][k]=part;heads[k]=heads.get(k,0)+part
+        if collection_type=="month":
+            left=paid;allocation={}
+            for m in selected:
+                for k,v in rows[m].items():
+                    part=min(left,v);left-=part
+                    if part:allocation.setdefault(m,{})[k]=part
+        heads={}
+        for amounts in allocation.values():
+            for k,v in amounts.items():
+                heads[k]=heads.get(k,0)+v
+        if sum(heads.values())!=paid:
+            raise ValueError("Payment allocation mismatch")
         from payment_guard import conflict
         blocked=conflict(db,s,allocation)
         if blocked:raise ValueError(blocked)
@@ -489,6 +585,9 @@ def receive_payment_locked(adm,s):
         wing=allocate_wing_receipt(db,s,next_receipt)
         payment_now=datetime.now(IST)
         t={"token":token,**wing,"adm_code":adm,"student_name":s["student_name"],"class":s["class"],"section":s["sec"],"months":selected,"due_breakdown":parts,"payment_details":details,"allocation":allocation,"heads":heads,"labels":labels(s),"paid":paid,"late":late,"due":due,"date":payment_now.replace(tzinfo=None),"date_utc":payment_now.astimezone(timezone.utc),"date_ist":payment_now.isoformat(timespec="seconds"),"mode":mode,"remark":request.form.get("remark","")[:500],"collected_by":session["user"],"is_cancelled":False}
+        if collection_type=="head":
+            t["collection_type"]="head"
+            t["student_balance_after"] = balance(rows)-paid
         version=s.get("fee_version",0)
         filt={**scope(),"_id":s["_id"],"fee_payments.token":{"$ne":token}}
         filt["fee_version"]=version if "fee_version" in s else {"$exists":False}
@@ -524,8 +623,8 @@ table{margin:4px 0}th,td{padding:2px 5px;line-height:1.15}.summary{max-width:100
 </style></head><body><article class="receipt"><header class="header">{% if school.logo_data %}<img src="{{school.logo_data}}" alt="School logo" style="display:block;max-width:130px;max-height:66px;object-fit:contain;margin:0 auto 6px">{% endif %}<h1>{{school.school_name or school.name or 'School'}}</h1><p>{{school.address or school.school_address or ''}}</p><p>{{school.phone or school.school_phone or ''}} {% if school.email %} | {{school.email}}{% endif %}</p>{% if school.get("affiliation_no") %}<p>Affiliation / Registration: {{school.affiliation_no}}</p>{% endif %}</header><div class="body">
 <div class="heading"><h2>FEE RECEIPT</h2><strong>Session {{year}}</strong></div>
 <div class="meta"><div><b>Receipt No.</b>{{t.receipt_no}}</div><div><b>Date &amp; Time</b>{{t.date.strftime('%d-%m-%Y %I:%M:%S %p')}}</div><div><b>Student Name</b>{{t.student_name}}</div><div><b>Admission No.</b>{{t.adm_code}}</div><div><b>Class / Section</b>{{t.class}} {{t.section}}</div><div><b>Payment Mode</b>{{t.mode}}</div>{% set pd=t.get('payment_details',{}) %}{% if pd.get('payment_reference') %}<div><b>Transaction Number</b>{{pd.payment_reference}}</div>{% endif %}{% if pd.get('cheque_number') %}<div><b>Cheque Number / Date</b>{{pd.cheque_number}} / {{pd.cheque_date}}</div><div><b>Bank / Branch</b>{{pd.bank_name}}{% if pd.branch_name %} / {{pd.branch_name}}{% endif %}</div>{% endif %}<div><b>Fee Periods</b>{{t.months|join(', ')|replace('Previous Pending','Previous Session Dues')}}</div><div><b>Collected By</b>{{t.collected_by}}</div></div>
-<table><thead><tr><th>Fee Head</th><th>Amount Paid</th></tr></thead><tbody>{% for k,v in t.heads.items() %}<tr><td>{{'Previous Session Dues' if k=='previous_pending' else t.labels.get(k,k)}}</td><td>₹{{'%.2f'|format(v/100)}}</td></tr>{% endfor %}</tbody></table>
-<table class="summary">{% if t.due_breakdown is defined %}<tr><td>Previous Session Dues</td><td>₹{{'%.2f'|format(t.due_breakdown.session/100)}}</td></tr><tr><td>Previous Months Dues</td><td>₹{{'%.2f'|format(t.due_breakdown.previous/100)}}</td></tr><tr><td>Selected Months Fee</td><td>₹{{'%.2f'|format(t.due_breakdown.selected/100)}}</td></tr>{% endif %}<tr><th>Total Payable</th><td>₹{{'%.2f'|format(t.due/100)}}</td></tr><tr><td>Fee Paid</td><td>₹{{'%.2f'|format(t.paid/100)}}</td></tr><tr><td>Remaining Balance</td><td>₹{{'%.2f'|format((t.due-t.paid)/100)}}</td></tr><tr><td>Late Fine</td><td>₹{{'%.2f'|format(t.late/100)}}</td></tr></table>
+<table><thead><tr>{% if t.get('collection_type')=='head' %}<th>Month</th>{% endif %}<th>Fee Head</th><th>Amount Paid</th></tr></thead><tbody>{% if t.get('collection_type')=='head' %}{% for m,heads in t.allocation.items() %}{% for k,v in heads.items() %}<tr><td>{{m|replace('Previous Pending','Previous Session Dues')}}</td><td>{{t.labels.get(k,k)}}</td><td>₹{{'%.2f'|format(v/100)}}</td></tr>{% endfor %}{% endfor %}{% else %}{% for k,v in t.heads.items() %}<tr><td>{{'Previous Session Dues' if k=='previous_pending' else t.labels.get(k,k)}}</td><td>₹{{'%.2f'|format(v/100)}}</td></tr>{% endfor %}{% endif %}</tbody></table>
+<table class="summary">{% if t.due_breakdown is defined %}<tr><td>Previous Session Dues</td><td>₹{{'%.2f'|format(t.due_breakdown.session/100)}}</td></tr><tr><td>Previous Months Dues</td><td>₹{{'%.2f'|format(t.due_breakdown.previous/100)}}</td></tr><tr><td>{{"Selected Fee Heads" if t.get("collection_type")=="head" else "Selected Months Fee"}}</td><td>₹{{'%.2f'|format(t.due_breakdown.selected/100)}}</td></tr>{% endif %}<tr><th>Total Payable</th><td>₹{{'%.2f'|format(t.due/100)}}</td></tr><tr><td>Fee Paid</td><td>₹{{'%.2f'|format(t.paid/100)}}</td></tr>{% if t.get("collection_type")=="head" %}<tr><td>Session balance after payment (including future dues)</td><td>₹{{'%.2f'|format(t.student_balance_after/100)}}</td></tr>{% else %}<tr><td>Remaining Balance</td><td>₹{{'%.2f'|format((t.due-t.paid)/100)}}</td></tr>{% endif %}<tr><td>Late Fine</td><td>₹{{'%.2f'|format(t.late/100)}}</td></tr></table>
 <div class="total"><span>TOTAL RECEIVED</span><span>₹{{'%.2f'|format((t.paid+t.late)/100)}}</span></div>{% if t.remark %}<p>Remark: {{t.remark}}</p>{% endif %}<div class="footer"><small>Computer-generated fee receipt</small><span class="signature">Cashier Signature</span></div></div></article><div class="actions"><button onclick="window.print()">Print Receipt</button></div></body></html>"""
 
 def cancel_fee_locked(s,receipt,reason,fail):

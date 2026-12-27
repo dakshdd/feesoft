@@ -86,6 +86,9 @@ def approve_locked(sc,sid,orders,o,s):
         now=datetime.now(IST); receipt=wing["receipt_no"]
         t=dict(token=token,**wing,adm_code=s['adm_code'],student_name=s['student_name'],**{'class':s['class']},section=s['sec'],months=o['months'],due_breakdown=o['parts'],payment_details={'payment_reference':o['utr'],'receiving_upi_id':o['vpa'],'receiving_upi_name':o.get('upi_name',''),'upi_account_group':o.get('upi_account_group','legacy'),'upi_account_group_label':o.get('upi_account_group_label',''),'class_at_quote':o.get('class_at_quote','')},allocation=o['allocation'],heads=heads,labels=labels(s),paid=o['due'],late=o['late'],due=o['due'],date=now.replace(tzinfo=None),date_utc=now.astimezone(timezone.utc),date_ist=now.isoformat(),mode='UPI',remark='Direct UPI bank verified',collected_by=session['user'],is_cancelled=False)
         bal=sum(sum(h.values()) for h in rows.values())-o['due']
+        if o.get('collection_type')=='head':
+            t['collection_type']='head'
+            t['student_balance_after']=bal
         result=col.update_one({**sc,'_id':s['_id'],'fee_payments.token':{'$ne':token},'fee_version':s.get('fee_version',{'$exists':False})},{'$push':{'fee_payments':t},'$inc':{'fee_version':1},'$set':{'balance_fee':bal/100,'paid_fee':(cents(s['total_fee'])+cents(s.get('previous_pending_fee'))-bal)/100}})
         if not result.modified_count:abort(409,description='Ledger changed. Reload and verify again.')
         orders.update_one({'_id':o['_id']},{'$set':{'status':'posted','receipt_no':receipt,'verified_by':session['user'],'verified_at':now}})
